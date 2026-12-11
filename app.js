@@ -10814,14 +10814,12 @@ window.setExportActiveFilterCol = function (colKey) {
 };
 
 window.setExportColTextFilter = function (colKey, val) {
-  state.excelExport.colTextFilters[colKey] = val;
-  renderExcelExportModal();
-  const inp = document.getElementById("lv-export-col-search");
-  if (inp) {
-    inp.focus();
-    const len = inp.value.length;
-    try { inp.setSelectionRange(len, len); } catch {}
+  if (String(val || "").length === 0) {
+    delete state.excelExport.colTextFilters[colKey];
+  } else {
+    state.excelExport.colTextFilters[colKey] = val;
   }
+  patchExcelExportDynamicSections();
 };
 
 window.toggleExportColValue = function (colKey, val) {
@@ -10839,6 +10837,8 @@ window.toggleExportColValue = function (colKey, val) {
 window.clearExportColFilter = function (colKey) {
   delete state.excelExport.colValueFilters[colKey];
   delete state.excelExport.colTextFilters[colKey];
+  const inp = document.getElementById("lv-export-col-search");
+  if (inp) inp.value = "";
   renderExcelExportModal();
 };
 
@@ -10882,6 +10882,167 @@ window.executeExcelExportDownload = function () {
   window.closeExcelExportModal();
 };
 
+function getExportDistinctValues(cfg, activeCol, query) {
+  if (!activeCol) return { allCount: 0, values: [] };
+  const all = Array.from(
+    new Set(cfg.rows.map((r) => String(activeCol.getValue(r) ?? "").trim() || "(없음)"))
+  ).sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+  const q = String(query || "").trim();
+  const filtered = q ? all.filter((v) => matchKoreanQuery(v, q)) : all;
+  return { allCount: all.length, values: filtered.slice(0, 60) };
+}
+
+function renderExportFilterHeadingHtml(ex, activeFilterCount) {
+  return `
+    <h3 class="text-xs font-bold text-white">나머지 열별 추가 필터링 ${activeFilterCount > 0 ? `<span class="text-amber-300">(${activeFilterCount})</span>` : ""}</h3>
+    ${
+      activeFilterCount > 0 || ex.selectedLawyers.length > 0
+        ? `<button type="button" onclick="resetAllExportFilters()" class="text-[11px] text-amber-300 hover:underline">전체 필터 초기화</button>`
+        : ""
+    }
+  `;
+}
+
+function renderExportColTabsHtml(cfg, ex, activeCol) {
+  return cfg.columns
+    .map((col) => {
+      const hasValFilter = (ex.colValueFilters[col.key] || []).length > 0;
+      const hasTextFilter = Boolean(String(ex.colTextFilters[col.key] || "").trim());
+      const isAct = activeCol?.key === col.key;
+      return `<button
+        type="button"
+        onclick="setExportActiveFilterCol('${escapeHtml(col.key)}')"
+        class="shrink-0 rounded-md border px-2 py-1 text-[11px] transition ${
+          isAct
+            ? "border-emerald-500 bg-emerald-600/25 font-semibold text-emerald-200"
+            : hasValFilter || hasTextFilter
+            ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+            : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+        }"
+      >${escapeHtml(col.label.split(" ")[0])}${hasValFilter || hasTextFilter ? " ●" : ""}</button>`;
+    })
+    .join("");
+}
+
+function renderExportDistinctListHtml(activeCol, distinctVals, selectedValsForActive, activeColSearch) {
+  if (!activeCol) return "";
+  const q = String(activeColSearch || "").trim();
+  if (distinctVals.length === 0) {
+    return `<p class="py-4 text-center text-[11px] text-slate-400">"${escapeHtml(q)}"에 일치하는 항목이 없습니다.</p>`;
+  }
+  return distinctVals
+    .map(
+      (val) => `
+    <label class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800">
+      <input
+        type="checkbox"
+        ${selectedValsForActive.has(val) ? "checked" : ""}
+        onchange="toggleExportColValue('${escapeHtml(activeCol.key)}', decodeURIComponent('${encArg(val)}'))"
+        class="h-3.5 w-3.5 accent-emerald-500"
+      />
+      <span class="truncate">${q ? sharedHighlightMatchHtml(val, q, escapeHtml) : escapeHtml(val)}</span>
+    </label>`
+    )
+    .join("");
+}
+
+function renderExportPreviewSectionHtml(cfg, ex, filteredRows, exportCols) {
+  return `
+    <div class="mb-2 flex items-center justify-between text-[11px] text-slate-400">
+      <span>추출 미리보기 (상위 ${Math.min(3, filteredRows.length)}건 / 전체 ${filteredRows.length}건)</span>
+      <span class="font-mono">${escapeHtml(window.LvXlsxExport.buildExportFilename(cfg.filePrefix, ex.selectedLawyers))}</span>
+    </div>
+    ${
+      filteredRows.length === 0
+        ? `<p class="py-4 text-center text-xs text-amber-300">현재 필터 조건에 해당하는 행이 없습니다. 조건을 완화해주세요.</p>`
+        : `<div class="custom-scroll overflow-x-auto">
+            <table class="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-300">
+                  ${exportCols.slice(0, 6).map((c) => `<th class="px-2 py-1 font-semibold whitespace-nowrap">${escapeHtml(c.label)}</th>`).join("")}
+                  ${exportCols.length > 6 ? `<th class="px-2 py-1 text-slate-500">+${exportCols.length - 6}열</th>` : ""}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                ${filteredRows
+                  .slice(0, 3)
+                  .map(
+                    (r) => `
+                  <tr>
+                    ${exportCols
+                      .slice(0, 6)
+                      .map((c) => `<td class="max-w-[160px] truncate px-2 py-1">${escapeHtml(c.getValue(r))}</td>`)
+                      .join("")}
+                    ${exportCols.length > 6 ? `<td class="px-2 py-1 text-slate-500">…</td>` : ""}
+                  </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>`
+    }
+  `;
+}
+
+function patchExcelExportDynamicSections() {
+  const ex = state.excelExport;
+  if (!ex?.open) return;
+  const cfg = getExportTableConfig(ex.kind);
+  const filteredRows = getFilteredExportRows(cfg);
+  const selectedColSet = new Set(ex.selectedCols || []);
+  const exportCols = cfg.columns.filter((c) => selectedColSet.has(c.key));
+  const activeCol = cfg.columns.find((c) => c.key === ex.activeFilterCol) || cfg.columns[0];
+  const activeColSearch = activeCol ? ex.colTextFilters[activeCol.key] || "" : "";
+  const { values: distinctVals } = getExportDistinctValues(cfg, activeCol, activeColSearch);
+  const selectedValsForActive = new Set(ex.colValueFilters[activeCol?.key] || []);
+  const activeFilterCount =
+    Object.keys(ex.colValueFilters || {}).length +
+    Object.values(ex.colTextFilters || {}).filter((v) => String(v || "").trim()).length;
+
+  const badge = document.getElementById("lv-export-summary-badge");
+  if (badge) badge.textContent = `추출 대상 ${filteredRows.length}건 · ${exportCols.length}열`;
+
+  const heading = document.getElementById("lv-export-filter-heading");
+  if (heading) heading.innerHTML = renderExportFilterHeadingHtml(ex, activeFilterCount);
+
+  const tabs = document.getElementById("lv-export-col-tabs");
+  if (tabs) {
+    const prevLeft = tabs.scrollLeft;
+    tabs.innerHTML = renderExportColTabsHtml(cfg, ex, activeCol);
+    tabs.scrollLeft = prevLeft;
+  }
+
+  const clearWrap = document.getElementById("lv-export-col-clear-wrap");
+  if (clearWrap && activeCol) {
+    clearWrap.innerHTML =
+      selectedValsForActive.size > 0 || activeColSearch
+        ? `<button type="button" onclick="clearExportColFilter('${escapeHtml(activeCol.key)}')" class="h-8 rounded-lg border border-slate-700 px-2 text-[11px] text-slate-300 hover:text-white">해제</button>`
+        : "";
+  }
+
+  const distinctList = document.getElementById("lv-export-distinct-list");
+  if (distinctList) {
+    distinctList.innerHTML = renderExportDistinctListHtml(
+      activeCol,
+      distinctVals,
+      selectedValsForActive,
+      activeColSearch
+    );
+  }
+
+  const previewSec = document.getElementById("lv-export-preview-section");
+  if (previewSec) {
+    previewSec.innerHTML = renderExportPreviewSectionHtml(cfg, ex, filteredRows, exportCols);
+  }
+
+  const btn = document.getElementById("btn-confirm-excel-export");
+  if (btn) {
+    btn.disabled = filteredRows.length === 0 || exportCols.length === 0;
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = `엑셀(.xlsx) 다운로드 (${filteredRows.length}건 · ${exportCols.length}열)`;
+  }
+}
+
 function renderExcelExportModal() {
   const body = document.getElementById("lv-excel-export-body");
   if (!body || !state.excelExport?.open) return;
@@ -10892,14 +11053,9 @@ function renderExcelExportModal() {
   const selectedColSet = new Set(ex.selectedCols || []);
   const exportCols = cfg.columns.filter((c) => selectedColSet.has(c.key));
   const activeCol = cfg.columns.find((c) => c.key === ex.activeFilterCol) || cfg.columns[0];
-
-  const distinctVals = activeCol
-    ? Array.from(new Set(cfg.rows.map((r) => String(activeCol.getValue(r) ?? "").trim() || "(없음)")))
-        .sort((a, b) => a.localeCompare(b, "ko", { numeric: true }))
-        .slice(0, 60)
-    : [];
-  const selectedValsForActive = new Set(ex.colValueFilters[activeCol?.key] || []);
   const activeColSearch = ex.colTextFilters[activeCol?.key] || "";
+  const { values: distinctVals } = getExportDistinctValues(cfg, activeCol, activeColSearch);
+  const selectedValsForActive = new Set(ex.colValueFilters[activeCol?.key] || []);
 
   const activeFilterCount =
     Object.keys(ex.colValueFilters || {}).length +
@@ -10911,7 +11067,7 @@ function renderExcelExportModal() {
         <div class="flex items-center gap-2">
           <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">${LV_ICONS.fileSpreadsheet}</span>
           <h2 id="lv-excel-export-title" class="text-base font-bold text-white">${escapeHtml(cfg.title)}</h2>
-          <span class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">
+          <span id="lv-export-summary-badge" class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">
             추출 대상 ${filteredRows.length}건 · ${exportCols.length}열
           </span>
         </div>
@@ -11009,33 +11165,11 @@ function renderExcelExportModal() {
 
       <!-- Per-Column Filtering -->
       <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-          <h3 class="text-xs font-bold text-white">나머지 열별 추가 필터링 ${activeFilterCount > 0 ? `<span class="text-amber-300">(${activeFilterCount})</span>` : ""}</h3>
-          ${
-            activeFilterCount > 0 || ex.selectedLawyers.length > 0
-              ? `<button type="button" onclick="resetAllExportFilters()" class="text-[11px] text-amber-300 hover:underline">전체 필터 초기화</button>`
-              : ""
-          }
+        <div id="lv-export-filter-heading" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          ${renderExportFilterHeadingHtml(ex, activeFilterCount)}
         </div>
-        <div class="custom-scroll mt-2 flex gap-1 overflow-x-auto pb-1">
-          ${cfg.columns
-            .map((col) => {
-              const hasValFilter = (ex.colValueFilters[col.key] || []).length > 0;
-              const hasTextFilter = Boolean(String(ex.colTextFilters[col.key] || "").trim());
-              const isAct = activeCol?.key === col.key;
-              return `<button
-                type="button"
-                onclick="setExportActiveFilterCol('${escapeHtml(col.key)}')"
-                class="shrink-0 rounded-md border px-2 py-1 text-[11px] transition ${
-                  isAct
-                    ? "border-emerald-500 bg-emerald-600/25 font-semibold text-emerald-200"
-                    : hasValFilter || hasTextFilter
-                    ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
-                }"
-              >${escapeHtml(col.label.split(" ")[0])}${hasValFilter || hasTextFilter ? " ●" : ""}</button>`;
-            })
-            .join("")}
+        <div id="lv-export-col-tabs" class="custom-scroll mt-2 flex gap-1 overflow-x-auto pb-1">
+          ${renderExportColTabsHtml(cfg, ex, activeCol)}
         </div>
         ${
           activeCol
@@ -11046,31 +11180,17 @@ function renderExcelExportModal() {
                     type="text"
                     value="${escapeHtml(activeColSearch)}"
                     placeholder="${escapeHtml(activeCol.label)} 포함/초성 필터..."
-                    oninput="if(!window.KoreanSearch.isImeComposing(event)) setExportColTextFilter('${escapeHtml(activeCol.key)}', this.value)"
-                    oncompositionend="setExportColTextFilter('${escapeHtml(activeCol.key)}', this.value)"
+                    oninput="setExportColTextFilter('${escapeHtml(activeCol.key)}', this.value)"
                     class="h-8 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
                   />
-                  ${
+                  <span id="lv-export-col-clear-wrap">${
                     selectedValsForActive.size > 0 || activeColSearch
                       ? `<button type="button" onclick="clearExportColFilter('${escapeHtml(activeCol.key)}')" class="h-8 rounded-lg border border-slate-700 px-2 text-[11px] text-slate-300 hover:text-white">해제</button>`
                       : ""
-                  }
+                  }</span>
                 </div>
-                <div class="custom-scroll max-h-32 space-y-1 overflow-y-auto pr-1">
-                  ${distinctVals
-                    .map(
-                      (val) => `
-                    <label class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800">
-                      <input
-                        type="checkbox"
-                        ${selectedValsForActive.has(val) ? "checked" : ""}
-                        onchange="toggleExportColValue('${escapeHtml(activeCol.key)}', decodeURIComponent('${encArg(val)}'))"
-                        class="h-3.5 w-3.5 accent-emerald-500"
-                      />
-                      <span class="truncate">${escapeHtml(val)}</span>
-                    </label>`
-                    )
-                    .join("")}
+                <div id="lv-export-distinct-list" class="custom-scroll max-h-32 space-y-1 overflow-y-auto pr-1">
+                  ${renderExportDistinctListHtml(activeCol, distinctVals, selectedValsForActive, activeColSearch)}
                 </div>
               </div>`
             : ""
@@ -11091,40 +11211,8 @@ function renderExcelExportModal() {
     }
 
     <!-- Live Preview (top 3 rows) -->
-    <div class="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-      <div class="mb-2 flex items-center justify-between text-[11px] text-slate-400">
-        <span>추출 미리보기 (상위 ${Math.min(3, filteredRows.length)}건 / 전체 ${filteredRows.length}건)</span>
-        <span class="font-mono">${escapeHtml(window.LvXlsxExport.buildExportFilename(cfg.filePrefix, ex.selectedLawyers))}</span>
-      </div>
-      ${
-        filteredRows.length === 0
-          ? `<p class="py-4 text-center text-xs text-amber-300">현재 필터 조건에 해당하는 행이 없습니다. 조건을 완화해주세요.</p>`
-          : `<div class="custom-scroll overflow-x-auto">
-              <table class="w-full border-collapse text-left text-[11px]">
-                <thead>
-                  <tr class="border-b border-slate-800 text-slate-300">
-                    ${exportCols.slice(0, 6).map((c) => `<th class="px-2 py-1 font-semibold whitespace-nowrap">${escapeHtml(c.label)}</th>`).join("")}
-                    ${exportCols.length > 6 ? `<th class="px-2 py-1 text-slate-500">+${exportCols.length - 6}열</th>` : ""}
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/70 text-slate-300">
-                  ${filteredRows
-                    .slice(0, 3)
-                    .map(
-                      (r) => `
-                    <tr>
-                      ${exportCols
-                        .slice(0, 6)
-                        .map((c) => `<td class="max-w-[160px] truncate px-2 py-1">${escapeHtml(c.getValue(r))}</td>`)
-                        .join("")}
-                      ${exportCols.length > 6 ? `<td class="px-2 py-1 text-slate-500">…</td>` : ""}
-                    </tr>`
-                    )
-                    .join("")}
-                </tbody>
-              </table>
-            </div>`
-      }
+    <div id="lv-export-preview-section" class="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+      ${renderExportPreviewSectionHtml(cfg, ex, filteredRows, exportCols)}
     </div>
 
     <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
