@@ -11,6 +11,10 @@ body {
   color: #f1f5f9;
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Forensic watermark overlay for Zero-Download Secure Viewer mockup */
 .watermark-layer {
   background-image: repeating-linear-gradient(

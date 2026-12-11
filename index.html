@@ -32,7 +32,7 @@
         <button
           type="button"
           id="btn-open-feedback-banner"
-          class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white shadow-sm transition hover:bg-emerald-500"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white shadow-sm hover:bg-emerald-500"
         >
           <span>의견 남기기</span>
           <span
@@ -82,7 +82,7 @@
                 >
               </div>
               <p class="text-[11px] text-slate-400">
-                법률사무소 정의 (1~5인 파일럿) · 김정의 대표변호사
+                법률사무소 정의 (1~5인 파일럿) · 로탑 25열 &amp; RLS 체험
               </p>
             </div>
           </button>
@@ -91,46 +91,58 @@
             <button
               type="button"
               data-tab="dashboard"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               대시보드
             </button>
             <button
               type="button"
               data-tab="matters"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               사건 관리
             </button>
             <button
               type="button"
               data-tab="clients"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               고객 · PII
             </button>
             <button
               type="button"
               data-tab="security"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
             >
-              보안 · Kill Switch
+              보안 · 권한매핑
             </button>
             <button
               type="button"
               data-tab="vault"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               문서고 · 확장 컨셉
             </button>
           </nav>
         </div>
 
-        <div class="flex items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 xl:inline-flex">
+            <span class="text-slate-400">접속 역할:</span>
+            <select
+              id="role-switcher"
+              class="bg-transparent font-medium text-emerald-300 outline-none"
+            >
+              <option value="u1" class="bg-slate-900">김정의 대표 (전체)</option>
+              <option value="u2" class="bg-slate-900">이소속 변호사 (본인사건)</option>
+              <option value="u3" class="bg-slate-900">박송무 과장 (담당변호사 연동)</option>
+            </select>
+          </label>
+
           <button
             type="button"
             id="btn-open-search"
-            class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 transition hover:border-emerald-500/60 hover:text-white"
+            class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white"
           >
             <svg
               class="h-3.5 w-3.5 text-emerald-400"
@@ -155,7 +167,7 @@
           <button
             type="button"
             id="btn-open-feedback-header"
-            class="hidden items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 sm:inline-flex"
+            class="hidden items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 sm:inline-flex"
           >
             의견 · 피드백
           </button>
@@ -192,7 +204,7 @@
           data-tab="security"
           class="nav-tab shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
         >
-          보안 · Kill Switch
+          보안 · 권한매핑
         </button>
         <button
           type="button"
@@ -205,13 +217,13 @@
     </header>
 
     <!-- Main Dynamic Content -->
-    <main id="app-content" class="mx-auto max-w-7xl px-4 py-7 sm:px-6"></main>
+    <main id="app-content" class="mx-auto max-w-7xl px-4 py-6 sm:px-6"></main>
 
     <!-- Floating Feedback Button -->
     <button
       type="button"
       id="btn-open-feedback-float"
-      class="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl shadow-emerald-950/70 transition hover:bg-emerald-500"
+      class="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl shadow-emerald-950/70 hover:bg-emerald-500"
     >
       <svg
         class="h-4 w-4"
@@ -263,7 +275,7 @@
           <input
             id="search-modal-input"
             type="text"
-            placeholder="예: 2026가합12345, 홍길동, ㅎㄱㄷ, 전화번호 뒷4자리(5678)"
+            placeholder="예: 2026가합12345, 홍길동, ㅎㄱㄷ, 5678, 관리번호"
             class="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
           />
           <button
@@ -279,24 +291,24 @@
           <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="ㅎㄱㄷ">ㅎㄱㄷ</button>
           <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="5678">5678</button>
           <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="2026가합">2026가합</button>
-          <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="알파">알파</button>
+          <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="LV-2026">LV-2026</button>
         </div>
         <div id="search-modal-results" class="custom-scroll max-h-80 overflow-y-auto p-2"></div>
       </div>
     </div>
 
-    <!-- Fast Matter Intake Modal -->
+    <!-- Fast Matter Intake Modal (Lawtop 25-column compatible) -->
     <div
       id="intake-modal"
-      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 px-4"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 px-4 py-6"
     >
       <div
-        class="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
+        class="custom-scroll max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
       >
         <div class="mb-4 flex items-center justify-between">
           <div>
             <h2 class="text-base font-semibold text-white">
-              빠른 사건 등록 (데모 체험)
+              빠른 사건 등록 (로탑 25개 열 호환)
             </h2>
             <p class="text-[11px] text-slate-400">
               사건번호 한 줄 입력 시 자동 분해되며 상대방 입력 시 이해충돌을 즉시 경고합니다.
@@ -317,38 +329,64 @@
         ></div>
 
         <form id="intake-form" class="space-y-3.5">
-          <div>
-            <label class="mb-1 block text-xs text-slate-300"
-              >사건번호 (자유 입력)</label
-            >
-            <input
-              id="intake-case-no"
-              type="text"
-              required
-              placeholder="예: 서울중앙 2026가합99999"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
-            />
-            <p
-              id="intake-parsed-preview"
-              class="mt-1 text-[11px] text-emerald-400"
-            ></p>
-          </div>
-          <div>
-            <label class="mb-1 block text-xs text-slate-300"
-              >사건명 (선택)</label
-            >
-            <input
-              id="intake-title"
-              type="text"
-              placeholder="비워두면 의뢰인명 + 사건번호로 자동 생성"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
-            />
-          </div>
           <div class="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label class="mb-1 block text-xs text-slate-300"
-                >의뢰인 성명 *</label
+              <label class="mb-1 block text-xs text-slate-300">사건번호 (자유 입력) *</label>
+              <input
+                id="intake-case-no"
+                type="text"
+                required
+                placeholder="예: 서울중앙 2026가합99999"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              />
+              <p id="intake-parsed-preview" class="mt-1 text-[11px] text-emerald-400"></p>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">사건명 (선택)</label>
+              <input
+                id="intake-title"
+                type="text"
+                placeholder="비워두면 의뢰인명 + 사건번호로 자동 생성"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div class="grid gap-2.5 sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">계속부서</label>
+              <input
+                id="intake-court-dept"
+                type="text"
+                placeholder="예: 민사합의 제15부"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">소분류</label>
+              <select
+                id="intake-sub-cat"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
               >
+                <option value="민사">민사</option>
+                <option value="형사">형사</option>
+                <option value="행정">행정</option>
+                <option value="가사">가사</option>
+                <option value="상사">상사</option>
+                <option value="기타">기타</option>
+              </select>
+            </div>
+            <div class="flex items-end pb-2">
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+                <input id="intake-elec" type="checkbox" checked class="h-4 w-4 accent-emerald-500" />
+                전자소송 (ELEC)
+              </label>
+            </div>
+          </div>
+
+          <div class="grid gap-2.5 sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">의뢰인 성명 *</label>
               <input
                 id="intake-client-name"
                 type="text"
@@ -358,9 +396,16 @@
               />
             </div>
             <div>
-              <label class="mb-1 block text-xs text-slate-300"
-                >의뢰인 연락처</label
-              >
+              <label class="mb-1 block text-xs text-slate-300">의)지위</label>
+              <input
+                id="intake-client-pos"
+                type="text"
+                placeholder="피고 / 원고 / 피의자"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">의뢰인 연락처</label>
               <input
                 id="intake-client-phone"
                 type="text"
@@ -369,17 +414,49 @@
               />
             </div>
           </div>
-          <div>
-            <label class="mb-1 block text-xs text-slate-300"
-              >상대방 (예: &lsquo;알파&rsquo; 입력 시 이해충돌 경고 체험)</label
-            >
+
+          <div class="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">상대방 (예: &lsquo;알파&rsquo; 입력 시 이해충돌 경고)</label>
+              <input
+                id="intake-opponent-name"
+                type="text"
+                placeholder="예: 주식회사 알파상사"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">관리번호</label>
+              <input
+                id="intake-mgmt-no"
+                type="text"
+                placeholder="예: LV-2026-099"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div class="grid gap-2.5 sm:grid-cols-3">
             <input
-              id="intake-opponent-name"
+              id="intake-retaining"
               type="text"
-              placeholder="예: 주식회사 알파상사"
-              class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+              placeholder="수임 (예: 김정의)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+            />
+            <input
+              id="intake-handling"
+              type="text"
+              placeholder="수행 (예: 이소속)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+            />
+            <input
+              id="intake-assistant"
+              type="text"
+              placeholder="보조 (예: 박송무)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
             />
           </div>
+
           <button
             type="submit"
             class="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500"
@@ -438,10 +515,10 @@
               >
                 <option value="general">전체 컨셉 / 공통</option>
                 <option value="dashboard">대시보드 / 기일 알림</option>
-                <option value="matters">사건 관리 / 빠른 입력</option>
+                <option value="matters">사건 관리 / 로탑 25열</option>
                 <option value="search">통합 검색 (Cmd+K)</option>
                 <option value="clients">고객 관리 / PII 마스킹</option>
-                <option value="security">보안 · MFA · Kill Switch</option>
+                <option value="security">보안 · 권한매핑 · Kill Switch</option>
                 <option value="vault">보안 문서고 · 확장 컨셉</option>
               </select>
             </div>
@@ -508,7 +585,7 @@
             <button
               type="submit"
               id="fb-submit-btn"
-              class="w-full rounded-lg bg-emerald-600 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+              class="w-full rounded-lg bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
               의견 등록하기
             </button>
