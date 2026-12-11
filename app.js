@@ -1199,7 +1199,7 @@ function renderNav() {
   if (roleSel) roleSel.value = state.activePersonaId;
 }
 
-function renderDashboard() {
+function renderDashboardBodyHtml() {
   const visibleMatters = getVisibleMatters();
   const dq = state.dashboardQuery.trim();
   const dqNorm = dq.toLowerCase();
@@ -1222,52 +1222,8 @@ function renderDashboard() {
   const unacked = getAllHearings().filter((h) => h.changeState !== "confirmed");
   const activeCount = visibleMatters.filter((m) => m.status === "active").length;
   const persona = getActivePersona();
-  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
-  const assignedNames =
-    persona.role === "staff" ? getAssignedLawyerNames(persona.id) : [];
-  const staffSubtitle =
-    persona.role === "staff"
-      ? `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 배정 담당변호사: <strong class="text-slate-200">${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}</strong> · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`
-      : `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`;
 
   return `
-    <div class="space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold text-white">오늘의 기일 &amp; 사건 현황</h1>
-          <p class="text-xs text-slate-400">
-            ${staffSubtitle}
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="openSearchModal()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500">
-            <span>통합검색</span>
-            <kbd class="lv-kbd">⌘K</kbd>
-          </button>
-          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            <span>+ 빠른 사건 등록</span>
-            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
-          </button>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 focus-within:border-emerald-500">
-        <span class="text-xs text-emerald-400">🔍</span>
-        <input
-          id="dashboard-quick-search"
-          type="text"
-          value="${escapeHtml(state.dashboardQuery)}"
-          oninput="setDashboardQuery(this.value)"
-          placeholder="대시보드 내 검색 (단축키 /): 사건번호, 기일명, 법원, 당사자 초성(ㅎㄱㄷ) 입력 시 매칭 하이라이트..."
-          class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
-        />
-        ${
-          state.dashboardQuery
-            ? `<button type="button" onclick="setDashboardQuery('')" class="rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">지우기</button>`
-            : `<kbd class="lv-kbd">/</kbd>`
-        }
-      </div>
-
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <p class="text-xs text-slate-400">${persona.role === "staff" ? "담당 배정 진행 사건" : "접근 가능 진행 사건"}</p>
@@ -1387,6 +1343,67 @@ function renderDashboard() {
             }
           </div>
         </section>
+      </div>`;
+}
+
+function patchDashboardResults() {
+  const wrap = document.getElementById("dashboard-results-container");
+  if (wrap) wrap.innerHTML = renderDashboardBodyHtml();
+  const clearBtn = document.getElementById("dashboard-search-clear");
+  const kbd = document.getElementById("dashboard-search-kbd");
+  const hasQ = Boolean(state.dashboardQuery);
+  if (clearBtn) clearBtn.classList.toggle("hidden", !hasQ);
+  if (kbd) kbd.classList.toggle("hidden", hasQ);
+}
+
+function renderDashboard() {
+  const visibleMatters = getVisibleMatters();
+  const persona = getActivePersona();
+  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
+  const assignedNames =
+    persona.role === "staff" ? getAssignedLawyerNames(persona.id) : [];
+  const staffSubtitle =
+    persona.role === "staff"
+      ? `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 배정 담당변호사: <strong class="text-slate-200">${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}</strong> · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`
+      : `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`;
+
+  return `
+    <div class="space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 class="text-xl font-bold text-white">오늘의 기일 &amp; 사건 현황</h1>
+          <p class="text-xs text-slate-400">
+            ${staffSubtitle}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openSearchModal()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500">
+            <span>통합검색</span>
+            <kbd class="lv-kbd">⌘K</kbd>
+          </button>
+          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            <span>+ 빠른 사건 등록</span>
+            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 focus-within:border-emerald-500">
+        <span class="text-xs text-emerald-400">🔍</span>
+        <input
+          id="dashboard-quick-search"
+          type="text"
+          value="${escapeHtml(state.dashboardQuery)}"
+          oninput="setDashboardQuery(this.value)"
+          placeholder="대시보드 내 검색 (단축키 /): 사건번호, 기일명, 법원, 당사자 초성(ㅎㄱㄷ) 입력 시 매칭 하이라이트..."
+          class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+        />
+        <button type="button" id="dashboard-search-clear" onclick="setDashboardQuery('', true)" class="${state.dashboardQuery ? "" : "hidden "}rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">지우기</button>
+        <kbd id="dashboard-search-kbd" class="lv-kbd ${state.dashboardQuery ? "hidden" : ""}">/</kbd>
+      </div>
+
+      <div id="dashboard-results-container" class="space-y-6">
+        ${renderDashboardBodyHtml()}
       </div>
     </div>
   `;
@@ -2231,12 +2248,109 @@ function renderClientCellHtml(c, colKey, edit, isRevealed) {
   }
 }
 
+function renderClientsTableHtml() {
+  const rows = getFilteredClients();
+  const edit = state.clientEditMode;
+  const orderedCols = getOrderedColumns("clients");
+
+  return `
+      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+        <div class="custom-scroll max-h-[68vh] overflow-auto">
+          <table class="w-full whitespace-nowrap text-left text-xs">
+            <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
+              <tr>
+                ${orderedCols
+                  .map((col) =>
+                    renderFilterThHtml(
+                      "clients",
+                      col.key,
+                      col.label,
+                      state.clientColFilters,
+                      state.clientColSort
+                    )
+                  )
+                  .join("")}
+                <th class="px-3.5 py-2.5 text-right">${edit ? "PII · 작업" : "PII 복호화"}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              ${
+                edit && state.showNewClientRow
+                  ? `
+                <tr class="bg-emerald-950/35">
+                  ${orderedCols.map((col) => renderInlineNewClientCellHtml(col.key)).join("")}
+                  <td class="px-3 py-2 text-right">
+                    <button type="button" onclick="addInlineClientRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">✓ 추가</button>
+                  </td>
+                </tr>`
+                  : ""
+              }
+              ${
+                rows.length === 0
+                  ? `<tr><td colspan="${orderedCols.length + 1}" class="px-6 py-12 text-center text-xs text-slate-500">검색 조건 또는 열 필터에 일치하는 고객이 없습니다.</td></tr>`
+                  : rows
+                      .map((c, idx) => {
+                        const isRevealed = Boolean(state.revealedClients[c.id]);
+                        const confirmingDel = state.clientConfirmDeleteId === c.id;
+                        const isKbFocused = !edit && state.focusedClientRowIdx === idx;
+                        return `
+                  <tr
+                    ${edit ? "" : `data-client-row="${c.id}" onclick="openDetailModal('client', '${c.id}')"`}
+                    class="${
+                      edit
+                        ? "hover:bg-slate-900/70"
+                        : `cursor-pointer ${
+                            isKbFocused
+                              ? "bg-emerald-950/50 ring-1 ring-inset ring-emerald-500/60"
+                              : "hover:bg-slate-800/50"
+                          }`
+                    }"
+                  >
+                    ${orderedCols
+                      .map((col) => renderClientCellHtml(c, col.key, edit, isRevealed))
+                      .join("")}
+                    <td class="px-3.5 py-2.5 text-right" onclick="event.stopPropagation()">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
+                          ${isRevealed ? "다시 가리기" : "👁 원문 보기"}
+                        </button>
+                        ${
+                          edit
+                            ? `<button type="button" onclick="openDetailModal('client', '${c.id}')" class="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
+                               ${
+                                 confirmingDel
+                                   ? `<button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white">확인</button>
+                                      <button type="button" onclick="cancelDeleteClient()" class="rounded border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300">취소</button>`
+                                   : `<button type="button" onclick="askDeleteClient('${c.id}')" class="rounded border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
+                               }`
+                            : ""
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                `;
+                      })
+                      .join("")
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+}
+
+function patchClientsWorkspace() {
+  const rows = getFilteredClients();
+  const badge = document.getElementById("clients-count-badge");
+  if (badge) badge.textContent = `${rows.length} / ${state.clients.length}명`;
+  const wrap = document.getElementById("clients-table-container");
+  if (wrap) wrap.innerHTML = renderClientsTableHtml();
+}
+
 function renderClients() {
   const persona = getActivePersona();
   const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
   const rows = getFilteredClients();
   const edit = state.clientEditMode;
-  const orderedCols = getOrderedColumns("clients");
   const activeColFilterCount = Object.values(state.clientColFilters).filter(Array.isArray).length;
   const allVisibleRevealed =
     rows.length > 0 && rows.every((c) => Boolean(state.revealedClients[c.id]));
@@ -2331,87 +2445,8 @@ function renderClients() {
         }
       </div>
 
-      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
-        <div class="custom-scroll max-h-[68vh] overflow-auto">
-          <table class="w-full whitespace-nowrap text-left text-xs">
-            <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
-              <tr>
-                ${orderedCols
-                  .map((col) =>
-                    renderFilterThHtml(
-                      "clients",
-                      col.key,
-                      col.label,
-                      state.clientColFilters,
-                      state.clientColSort
-                    )
-                  )
-                  .join("")}
-                <th class="px-3.5 py-2.5 text-right">${edit ? "PII · 작업" : "PII 복호화"}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-800/80">
-              ${
-                edit && state.showNewClientRow
-                  ? `
-                <tr class="bg-emerald-950/35">
-                  ${orderedCols.map((col) => renderInlineNewClientCellHtml(col.key)).join("")}
-                  <td class="px-3 py-2 text-right">
-                    <button type="button" onclick="addInlineClientRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">✓ 추가</button>
-                  </td>
-                </tr>`
-                  : ""
-              }
-              ${
-                rows.length === 0
-                  ? `<tr><td colspan="${orderedCols.length + 1}" class="px-6 py-12 text-center text-xs text-slate-500">검색 조건 또는 열 필터에 일치하는 고객이 없습니다.</td></tr>`
-                  : rows
-                      .map((c, idx) => {
-                        const isRevealed = Boolean(state.revealedClients[c.id]);
-                        const confirmingDel = state.clientConfirmDeleteId === c.id;
-                        const isKbFocused = !edit && state.focusedClientRowIdx === idx;
-                        return `
-                  <tr
-                    ${edit ? "" : `data-client-row="${c.id}" onclick="openDetailModal('client', '${c.id}')"`}
-                    class="${
-                      edit
-                        ? "hover:bg-slate-900/70"
-                        : `cursor-pointer ${
-                            isKbFocused
-                              ? "bg-emerald-950/50 ring-1 ring-inset ring-emerald-500/60"
-                              : "hover:bg-slate-800/50"
-                          }`
-                    }"
-                  >
-                    ${orderedCols
-                      .map((col) => renderClientCellHtml(c, col.key, edit, isRevealed))
-                      .join("")}
-                    <td class="px-3.5 py-2.5 text-right" onclick="event.stopPropagation()">
-                      <div class="inline-flex items-center gap-1.5">
-                        <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
-                          ${isRevealed ? "다시 가리기" : "👁 원문 보기"}
-                        </button>
-                        ${
-                          edit
-                            ? `<button type="button" onclick="openDetailModal('client', '${c.id}')" class="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
-                               ${
-                                 confirmingDel
-                                   ? `<button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white">확인</button>
-                                      <button type="button" onclick="cancelDeleteClient()" class="rounded border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300">취소</button>`
-                                   : `<button type="button" onclick="askDeleteClient('${c.id}')" class="rounded border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
-                               }`
-                            : ""
-                        }
-                      </div>
-                    </td>
-                  </tr>
-                `;
-                      })
-                      .join("")
-              }
-            </tbody>
-          </table>
-        </div>
+      <div id="clients-table-container">
+        ${renderClientsTableHtml()}
       </div>
     </div>
   `;
@@ -2555,6 +2590,86 @@ function getUserAccessibleMatters(user) {
   return [];
 }
 
+function renderSecurityAuditTableHtml() {
+  const filteredAuditLogs = getFilteredAuditLogs();
+  const orderedAuditCols = getOrderedColumns("audit");
+
+  return `
+        <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+          <div class="custom-scroll max-h-80 overflow-auto">
+            <table class="w-full whitespace-nowrap text-left text-xs">
+              <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
+                <tr>
+                  ${orderedAuditCols
+                    .map((col) =>
+                      renderFilterThHtml(
+                        "audit",
+                        col.key,
+                        col.label,
+                        state.auditColFilters,
+                        state.auditColSort
+                      )
+                    )
+                    .join("")}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/75 tabular-nums">
+                ${
+                  filteredAuditLogs.length > 0
+                    ? filteredAuditLogs
+                        .map((l) => {
+                          const meta = getAuditActionMeta(l.action);
+                          const aq = state.securityAuditQuery;
+                          return `
+                            <tr class="hover:bg-slate-900/60">
+                              ${orderedAuditCols
+                                .map((col) => {
+                                  switch (col.key) {
+                                    case "action":
+                                      return `<td class="px-3 py-2">
+                                        <div class="flex items-center gap-2">
+                                          <span title="${escapeHtml(l.action)}" class="rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}">
+                                            ${highlightMatchHtml(meta.label, aq)}
+                                          </span>
+                                          <span class="hidden font-mono text-[10px] text-slate-500 sm:inline">${highlightMatchHtml(l.action, aq)}</span>
+                                        </div>
+                                      </td>`;
+                                    case "target":
+                                      return `<td class="px-3 py-2 text-slate-200">${highlightMatchHtml(l.target, aq)}</td>`;
+                                    case "actor":
+                                      return `<td class="px-3 py-2 text-slate-300">${highlightMatchHtml(l.actor, aq)}</td>`;
+                                    case "time":
+                                      return `<td class="px-3 py-2 text-slate-400">${highlightMatchHtml(l.time, aq)}</td>`;
+                                    default:
+                                      return `<td class="px-3 py-2">-</td>`;
+                                  }
+                                })
+                                .join("")}
+                            </tr>
+                          `;
+                        })
+                        .join("")
+                    : `<tr><td colspan="${orderedAuditCols.length}" class="px-4 py-8 text-center text-xs text-slate-500">선택한 조건에 일치하는 보안 감사 기록이 없습니다.</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+}
+
+function patchSecurityAuditWorkspace() {
+  const wrap = document.getElementById("security-audit-table-container");
+  if (wrap) wrap.innerHTML = renderSecurityAuditTableHtml();
+  const activeAuditColFilterCount = Object.values(state.auditColFilters).filter(Array.isArray).length;
+  const hasReset =
+    activeAuditColFilterCount > 0 ||
+    Boolean(state.auditColSort) ||
+    state.securityAuditFilter !== "all" ||
+    Boolean(state.securityAuditQuery);
+  const resetBtn = document.getElementById("security-audit-reset-btn");
+  if (resetBtn) resetBtn.classList.toggle("hidden", !hasReset);
+}
+
 function renderSecurity() {
   const persona = getActivePersona();
   const isOwner = persona.role === "owner";
@@ -2588,9 +2703,12 @@ function renderSecurity() {
     { key: "matter", label: "사건·기일" },
   ];
 
-  const filteredAuditLogs = getFilteredAuditLogs();
-  const orderedAuditCols = getOrderedColumns("audit");
   const activeAuditColFilterCount = Object.values(state.auditColFilters).filter(Array.isArray).length;
+  const hasAuditReset =
+    activeAuditColFilterCount > 0 ||
+    Boolean(state.auditColSort) ||
+    state.securityAuditFilter !== "all" ||
+    Boolean(state.securityAuditQuery);
 
   const staffVisibleList = isStaff ? [persona] : staffList;
 
@@ -3137,11 +3255,7 @@ function renderSecurity() {
             />
             <kbd class="lv-kbd">/</kbd>
           </div>
-          ${
-            activeAuditColFilterCount > 0 || state.auditColSort || state.securityAuditFilter !== "all" || state.securityAuditQuery
-              ? `<button type="button" onclick="clearAllAuditColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>`
-              : ""
-          }
+          <button type="button" id="security-audit-reset-btn" onclick="clearAllAuditColFilters()" class="${hasAuditReset ? "" : "hidden "}rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>
           ${
             isCustomColOrder("audit")
               ? `<button type="button" onclick="resetColOrder('audit')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
@@ -3149,65 +3263,8 @@ function renderSecurity() {
           }
         </div>
 
-        <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
-          <div class="custom-scroll max-h-80 overflow-auto">
-            <table class="w-full whitespace-nowrap text-left text-xs">
-              <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
-                <tr>
-                  ${orderedAuditCols
-                    .map((col) =>
-                      renderFilterThHtml(
-                        "audit",
-                        col.key,
-                        col.label,
-                        state.auditColFilters,
-                        state.auditColSort
-                      )
-                    )
-                    .join("")}
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/75 tabular-nums">
-                ${
-                  filteredAuditLogs.length > 0
-                    ? filteredAuditLogs
-                        .map((l) => {
-                          const meta = getAuditActionMeta(l.action);
-                          const aq = state.securityAuditQuery;
-                          return `
-                            <tr class="hover:bg-slate-900/60">
-                              ${orderedAuditCols
-                                .map((col) => {
-                                  switch (col.key) {
-                                    case "action":
-                                      return `<td class="px-3 py-2">
-                                        <div class="flex items-center gap-2">
-                                          <span title="${escapeHtml(l.action)}" class="rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}">
-                                            ${highlightMatchHtml(meta.label, aq)}
-                                          </span>
-                                          <span class="hidden font-mono text-[10px] text-slate-500 sm:inline">${highlightMatchHtml(l.action, aq)}</span>
-                                        </div>
-                                      </td>`;
-                                    case "target":
-                                      return `<td class="px-3 py-2 text-slate-200">${highlightMatchHtml(l.target, aq)}</td>`;
-                                    case "actor":
-                                      return `<td class="px-3 py-2 text-slate-300">${highlightMatchHtml(l.actor, aq)}</td>`;
-                                    case "time":
-                                      return `<td class="px-3 py-2 text-slate-400">${highlightMatchHtml(l.time, aq)}</td>`;
-                                    default:
-                                      return `<td class="px-3 py-2">-</td>`;
-                                  }
-                                })
-                                .join("")}
-                            </tr>
-                          `;
-                        })
-                        .join("")
-                    : `<tr><td colspan="${orderedAuditCols.length}" class="px-4 py-8 text-center text-xs text-slate-500">선택한 조건에 일치하는 보안 감사 기록이 없습니다.</td></tr>`
-                }
-              </tbody>
-            </table>
-          </div>
+        <div id="security-audit-table-container">
+          ${renderSecurityAuditTableHtml()}
         </div>
       </section>
     </div>
@@ -3770,53 +3827,34 @@ window.confirmDeleteMatter = function (id) {
   renderApp();
 };
 
-window.setDashboardQuery = function (val) {
-  const inp = document.getElementById("dashboard-quick-search");
-  const pos = inp?.selectionStart ?? val.length;
+window.setDashboardQuery = function (val, clearInput = false) {
   state.dashboardQuery = val;
-  renderApp();
-  const nextInp = document.getElementById("dashboard-quick-search");
-  if (nextInp) {
-    nextInp.focus();
-    try {
-      nextInp.setSelectionRange(pos, pos);
-    } catch {
-      // Ignore
+  if (clearInput) {
+    const inp = document.getElementById("dashboard-quick-search");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
     }
   }
+  patchDashboardResults();
 };
 
-window.setClientQuery = function (val) {
-  const inp = document.getElementById("clients-quick-search");
-  const pos = inp?.selectionStart ?? val.length;
+window.setClientQuery = function (val, clearInput = false) {
   state.clientQuery = val;
   state.focusedClientRowIdx = -1;
-  renderApp();
-  const nextInp = document.getElementById("clients-quick-search");
-  if (nextInp) {
-    nextInp.focus();
-    try {
-      nextInp.setSelectionRange(pos, pos);
-    } catch {
-      // Ignore
+  if (clearInput) {
+    const inp = document.getElementById("clients-quick-search");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
     }
   }
+  patchClientsWorkspace();
 };
 
 window.setSecurityAuditQuery = function (val) {
-  const inp = document.getElementById("security-audit-search");
-  const pos = inp?.selectionStart ?? val.length;
   state.securityAuditQuery = val;
-  renderApp();
-  const nextInp = document.getElementById("security-audit-search");
-  if (nextInp) {
-    nextInp.focus();
-    try {
-      nextInp.setSelectionRange(pos, pos);
-    } catch {
-      // Ignore
-    }
-  }
+  patchSecurityAuditWorkspace();
 };
 
 window.setClientEditMode = function (on) {
@@ -4034,15 +4072,37 @@ function getColOptionsAndMeta(tableKind, colKey) {
   return { options, label: colDef?.label || colKey, filtersMap, sortState };
 }
 
-function renderColFilterPopover() {
-  const pop = document.getElementById("col-filter-popover");
-  if (!pop || !state.openColFilter) return;
+function renderColFilterOptionsHtml() {
+  if (!state.openColFilter) return "";
   const { tableKind, colKey, search, draftSet } = state.openColFilter;
-  const { options, label, sortState } = getColOptionsAndMeta(tableKind, colKey);
+  const { options } = getColOptionsAndMeta(tableKind, colKey);
   const q = String(search || "").trim().toLowerCase();
   const visibleOpts = q
     ? options.filter((o) => o.value.toLowerCase().includes(q))
     : options;
+
+  return visibleOpts.length === 0
+    ? '<p class="py-3 text-center text-[11px] text-slate-500">항목 없음</p>'
+    : visibleOpts
+        .map(
+          (opt) => `
+              <label class="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-slate-800">
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <input type="checkbox" ${draftSet.has(opt.value) ? "checked" : ""} onchange="toggleColFilterOpt(this.getAttribute('data-val'), this.checked)" data-val="${escapeHtml(opt.value)}" class="h-3.5 w-3.5 accent-emerald-500" />
+                  <span class="truncate text-[11px] text-slate-200">${highlightMatchHtml(opt.value, search)}</span>
+                </span>
+                <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${opt.count}</span>
+              </label>
+            `
+        )
+        .join("");
+}
+
+function renderColFilterPopover() {
+  const pop = document.getElementById("col-filter-popover");
+  if (!pop || !state.openColFilter) return;
+  const { tableKind, colKey, search } = state.openColFilter;
+  const { label, sortState } = getColOptionsAndMeta(tableKind, colKey);
 
   pop.innerHTML = `
     <div class="mb-2 flex items-center justify-between">
@@ -4073,24 +4133,8 @@ function renderColFilterPopover() {
       <button type="button" onclick="selectAllColFilterOpts(true)" class="text-emerald-400 hover:underline">전체 선택</button>
       <button type="button" onclick="selectAllColFilterOpts(false)" class="text-slate-400 hover:underline">전체 해제</button>
     </div>
-    <div class="custom-scroll max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-800 p-1.5">
-      ${
-        visibleOpts.length === 0
-          ? '<p class="py-3 text-center text-[11px] text-slate-500">항목 없음</p>'
-          : visibleOpts
-              .map(
-                (opt) => `
-              <label class="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-slate-800">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <input type="checkbox" ${draftSet.has(opt.value) ? "checked" : ""} onchange="toggleColFilterOpt(this.getAttribute('data-val'), this.checked)" data-val="${escapeHtml(opt.value)}" class="h-3.5 w-3.5 accent-emerald-500" />
-                  <span class="truncate text-[11px] text-slate-200">${highlightMatchHtml(opt.value, search)}</span>
-                </span>
-                <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${opt.count}</span>
-              </label>
-            `
-              )
-              .join("")
-      }
+    <div id="col-filter-options-list" class="custom-scroll max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-800 p-1.5">
+      ${renderColFilterOptionsHtml()}
     </div>
     <div class="mt-2.5 flex items-center justify-between">
       <button type="button" onclick="resetSingleColFilter('${tableKind}', '${colKey}')" class="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">초기화</button>
@@ -4127,12 +4171,8 @@ window.closeColFilterPopover = closeColFilterPopover;
 window.updateColFilterSearch = function (val) {
   if (!state.openColFilter) return;
   state.openColFilter.search = val;
-  renderColFilterPopover();
-  const inp = document.getElementById("col-filter-search-input");
-  if (inp) {
-    inp.focus();
-    inp.setSelectionRange(val.length, val.length);
-  }
+  const listEl = document.getElementById("col-filter-options-list");
+  if (listEl) listEl.innerHTML = renderColFilterOptionsHtml();
 };
 
 window.selectAllColFilterOpts = function (all) {
