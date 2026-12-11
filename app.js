@@ -100,7 +100,136 @@ function formatHearingBadge(iso) {
   );
   const dLabel =
     diffDays === 0 ? "D-Day" : diffDays > 0 ? `D-${diffDays}` : `D+${Math.abs(diffDays)}`;
-  return { text: `${kstDate} (${weekday}) ${kstTime}`, dLabel, urgent: diffDays >= 0 && diffDays <= 1 };
+  return { text: `${kstDate} (${weekday}) ${kstTime}`, dLabel, urgent: diffDays >= 0 && diffDays <= 1, kstDate };
+}
+
+const PREVIEW_COL_PRESETS_KEY = "lv_preview_col_presets_v1";
+const DELIMITED_REGEX = /[,;/|，；／]/;
+
+function hasMultiDelimiter(raw) {
+  return DELIMITED_REGEX.test(String(raw || ""));
+}
+
+function splitDelimitedInput(raw, expectedCount) {
+  const count = Math.max(1, expectedCount);
+  const parts = String(raw ?? "")
+    .split(DELIMITED_REGEX)
+    .map((p) => p.trim())
+    .filter((p, idx, arr) => p.length > 0 || idx < arr.length - 1);
+  if (parts.length === 0) return Array.from({ length: count }, () => "");
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (i < count - 1) out.push(parts[i] ?? "");
+    else out.push(parts.slice(i).filter(Boolean).join(" "));
+  }
+  return out;
+}
+
+function formatDelimitedPair(a, b, sep = " / ") {
+  const ca = String(a ?? "").trim();
+  const cb = String(b ?? "").trim();
+  if (ca && cb) return `${ca}${sep}${cb}`;
+  return ca || cb;
+}
+
+function maskPhone(raw) {
+  const d = String(raw || "").replace(/\D/g, "");
+  if (d.length < 4) return raw ? "***-****" : "-";
+  return `***-****-${d.slice(-4)}`;
+}
+
+function maskIdNumber(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "-";
+  if (s.includes("-")) {
+    const [head, tail] = s.split("-");
+    return `${head}-${tail ? tail[0] + "*".repeat(Math.max(1, tail.length - 1)) : "******"}`;
+  }
+  return s.slice(0, 6) + "******";
+}
+
+const MATTER_COLUMNS = [
+  { key: "caseNo", label: "사건번호 · 사건명 (G/H)" },
+  { key: "client", label: "의뢰인 · 지위 (B/C)" },
+  { key: "opponent", label: "상대방 (D)" },
+  { key: "court", label: "계속기관 · 부서 (E/F)" },
+  { key: "hearing", label: "기일 · 잔여일 (I/J/K)" },
+  { key: "category", label: "소분류 · 전자 (N/O)" },
+  { key: "lawyers", label: "수임 / 수행 (P/Q)" },
+  { key: "managementNo", label: "관리번호 (W)" },
+  { key: "retainedOn", label: "수임일 (V)" },
+  { key: "assistantStaff", label: "보조 (R)" },
+  { key: "assignedDepartment", label: "담당부서 (S)" },
+  { key: "externalKey", label: "키값 (A)" },
+  { key: "relatedCaseNo", label: "관련사건 (M)" },
+  { key: "resultNote", label: "특이[결과] (L)" },
+  { key: "registeredAt", label: "등록일/인 (T/U)" },
+  { key: "spare1", label: "Spare1/2 (X/Y)" },
+];
+
+const CORE_COL_PRESET = {
+  caseNo: true,
+  client: true,
+  opponent: true,
+  court: true,
+  hearing: true,
+  category: true,
+  lawyers: true,
+  managementNo: true,
+  retainedOn: true,
+  assistantStaff: false,
+  assignedDepartment: false,
+  externalKey: false,
+  relatedCaseNo: false,
+  resultNote: false,
+  registeredAt: false,
+  spare1: false,
+};
+
+const ALL_25_COL_PRESET = {
+  caseNo: true,
+  client: true,
+  opponent: true,
+  court: true,
+  hearing: true,
+  category: true,
+  lawyers: true,
+  managementNo: true,
+  retainedOn: true,
+  assistantStaff: true,
+  assignedDepartment: true,
+  externalKey: true,
+  relatedCaseNo: true,
+  resultNote: true,
+  registeredAt: true,
+  spare1: true,
+};
+
+const CLIENT_COLUMNS = [
+  { key: "type", label: "유형" },
+  { key: "name", label: "성명 / 법인명" },
+  { key: "phone", label: "연락처" },
+  { key: "idNumber", label: "주민/사업자번호" },
+  { key: "memo", label: "메모" },
+];
+
+function loadSavedColPresets() {
+  try {
+    const raw = localStorage.getItem(PREVIEW_COL_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedColPresets(presets) {
+  try {
+    localStorage.setItem(PREVIEW_COL_PRESETS_KEY, JSON.stringify(presets));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 // ==========================================
@@ -110,27 +239,31 @@ const state = {
   activeTab: "matters", // Start directly or keep dashboard? Keep dashboard default for first impression
   activePersonaId: "u1", // u1: owner, u2: lawyer, u3: staff
   selectedMatterId: "m1",
-  inspectorOpen: false,
   matterQuery: "",
   matterFilter: "all",
   matterSubCat: "all",
   matterLawyer: "all",
   matterSort: "hearing",
-  colPreset: "core", // core | all
+  colPresetId: "core", // core | all | custom | saved id
+  savedColPresets: loadSavedColPresets(),
   colPickerOpen: false,
-  visibleCols: {
-    externalKey: false,
-    managementNo: true,
-    retainedOn: true,
-    assistantStaff: false,
-    assignedDepartment: false,
-    relatedCaseNo: false,
-    resultNote: false,
-    registeredAt: false,
-    spare1: false,
-  },
+  visibleCols: { ...CORE_COL_PRESET },
+  matterEditMode: false,
+  matterInputMode: "split", // split | delimited
+  showNewMatterRow: false,
+  matterColFilters: {},
+  matterColSort: null,
+  matterConfirmDeleteId: null,
   clientQuery: "",
+  clientEditMode: false,
+  clientInputMode: "split",
+  showNewClientRow: false,
+  clientColFilters: {},
+  clientColSort: null,
+  clientConfirmDeleteId: null,
   revealedClients: {},
+  detailModal: null, // { kind: "matter" | "client", id, editing, confirmDelete, showAddHearing }
+  openColFilter: null,
   feedbackOpen: false,
   feedbackOpenFlag: Date.now() < DEADLINE_MS,
   feedbackItems: [],
@@ -545,6 +678,69 @@ function buildSearchIndex(m) {
   };
 }
 
+function getMatterColFilterValue(m, colKey) {
+  const mainClient = m.parties.find((p) => p.role === "의뢰인");
+  const opp = m.parties.filter((p) => p.role === "상대방").map((p) => p.name).join(", ");
+  const nextH = m.hearings[0];
+  switch (colKey) {
+    case "caseNo":
+      return [m.caseNo, m.title].filter(Boolean).join(" · ") || "(미지정)";
+    case "client":
+      return mainClient
+        ? `${mainClient.name}${mainClient.position || m.clientPosition ? ` (${mainClient.position || m.clientPosition})` : ""}`
+        : "(없음)";
+    case "opponent":
+      return opp || "(없음)";
+    case "court":
+      return [m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "(미지정)";
+    case "hearing":
+      return nextH
+        ? `${nextH.hearingType} (${String(nextH.scheduledAt).slice(0, 10)})`
+        : "(기일 없음)";
+    case "category":
+      return `${m.isElectronic ? "ELEC " : ""}${m.subCategory}`;
+    case "lawyers":
+      return `${m.retainingLawyer || "-"} / ${m.handlingLawyer || "-"}`;
+    case "managementNo":
+      return m.managementNo || "(없음)";
+    case "retainedOn":
+      return m.retainedOn || "(없음)";
+    case "assistantStaff":
+      return m.assistantStaff || "(없음)";
+    case "assignedDepartment":
+      return m.assignedDepartment || "(없음)";
+    case "externalKey":
+      return m.externalKey || "(없음)";
+    case "relatedCaseNo":
+      return m.relatedCaseNo || "(없음)";
+    case "resultNote":
+      return m.resultNote || "(없음)";
+    case "registeredAt":
+      return `${m.registeredAt || "-"} / ${m.registeredByName || "-"}`;
+    case "spare1":
+      return [m.spare1, m.spare2].filter(Boolean).join(" / ") || "(없음)";
+    default:
+      return "-";
+  }
+}
+
+function getClientColFilterValue(c, colKey) {
+  switch (colKey) {
+    case "type":
+      return c.type === "corp" ? "법인" : "개인";
+    case "name":
+      return c.name || "(없음)";
+    case "phone":
+      return c.phoneMasked || "(없음)";
+    case "idNumber":
+      return c.idMasked || "(없음)";
+    case "memo":
+      return c.memo || "(없음)";
+    default:
+      return "-";
+  }
+}
+
 function getFilteredMatters() {
   const visible = getVisibleMatters();
   const q = state.matterQuery.trim().toLowerCase();
@@ -552,6 +748,9 @@ function getFilteredMatters() {
   const qCho = extractChosung(state.matterQuery);
   const now = Date.now();
   const weekLimit = now + 7 * 24 * 60 * 60 * 1000;
+  const activeColFilterKeys = Object.entries(state.matterColFilters)
+    .filter(([, vals]) => Array.isArray(vals))
+    .map(([k]) => k);
 
   const list = visible.filter((m) => {
     if (state.matterFilter === "active" && m.status !== "active") return false;
@@ -565,6 +764,13 @@ function getFilteredMatters() {
     if (state.matterSubCat !== "all" && m.subCategory !== state.matterSubCat) return false;
     if (state.matterLawyer !== "all" && m.handlingLawyer !== state.matterLawyer) return false;
 
+    for (const colKey of activeColFilterKeys) {
+      const allowed = state.matterColFilters[colKey];
+      if (allowed && !allowed.includes(getMatterColFilterValue(m, colKey))) {
+        return false;
+      }
+    }
+
     if (q) {
       const idx = buildSearchIndex(m);
       const textHit = idx.full.includes(q) || idx.compact.includes(qCompact);
@@ -575,6 +781,12 @@ function getFilteredMatters() {
   });
 
   list.sort((a, b) => {
+    if (state.matterColSort) {
+      const va = getMatterColFilterValue(a, state.matterColSort.key);
+      const vb = getMatterColFilterValue(b, state.matterColSort.key);
+      const cmp = va.localeCompare(vb, "ko");
+      return state.matterColSort.dir === "asc" ? cmp : -cmp;
+    }
     if (state.matterSort === "retained") {
       return (b.retainedOn || "").localeCompare(a.retainedOn || "");
     }
@@ -586,6 +798,43 @@ function getFilteredMatters() {
     return ha - hb;
   });
 
+  return list;
+}
+
+function getFilteredClients() {
+  const q = state.clientQuery.trim();
+  const qNorm = q.toLowerCase();
+  const qCho = extractChosung(q);
+  const activeColFilterKeys = Object.entries(state.clientColFilters)
+    .filter(([, vals]) => Array.isArray(vals))
+    .map(([k]) => k);
+
+  const list = state.clients.filter((c) => {
+    for (const colKey of activeColFilterKeys) {
+      const allowed = state.clientColFilters[colKey];
+      if (allowed && !allowed.includes(getClientColFilterValue(c, colKey))) {
+        return false;
+      }
+    }
+    if (!q) return true;
+    if (/^\d{4}$/.test(q)) {
+      return String(c.phone || "").replace(/\D/g, "").endsWith(q);
+    }
+    return (
+      String(c.name || "").toLowerCase().includes(qNorm) ||
+      extractChosung(c.name).includes(qCho) ||
+      String(c.memo || "").toLowerCase().includes(qNorm)
+    );
+  });
+
+  if (state.clientColSort) {
+    list.sort((a, b) => {
+      const va = getClientColFilterValue(a, state.clientColSort.key);
+      const vb = getClientColFilterValue(b, state.clientColSort.key);
+      const cmp = va.localeCompare(vb, "ko");
+      return state.clientColSort.dir === "asc" ? cmp : -cmp;
+    });
+  }
   return list;
 }
 
@@ -781,104 +1030,409 @@ function renderDashboard() {
 }
 
 // ==========================================
-// Zero-Latency Lawtop 25-Col Matters Workspace
+// Zero-Latency Lawtop 25-Col Matters Workspace (Excel Mode + Column Filters + Modal)
 // ==========================================
+function renderFilterThHtml(tableKind, colKey, label, filtersMap, sortState) {
+  const isFiltered = Array.isArray(filtersMap[colKey]);
+  const isSorted = sortState && sortState.key === colKey;
+  const sortIcon = isSorted ? (sortState.dir === "asc" ? " ▲" : " ▼") : "";
+  return `
+    <th class="px-2.5 py-2.5 text-left">
+      <button
+        type="button"
+        data-col-filter-btn="${tableKind}:${colKey}"
+        onclick="openColFilterPopover(event, '${tableKind}', '${colKey}')"
+        class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition ${
+          isFiltered || isSorted
+            ? "bg-emerald-500/20 text-emerald-300"
+            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+        }"
+        title="${escapeHtml(label)} 열 필터 / 정렬"
+      >
+        <span>${escapeHtml(label)}${sortIcon}</span>
+        <span class="${isFiltered ? "text-emerald-300" : "opacity-45"} text-[10px]">▼</span>
+      </button>
+    </th>
+  `;
+}
+
+function renderExcelPairHtml(matterId, fieldGroup, valA, valB, phA, phB, delimPh, monoA = false) {
+  if (state.matterInputMode === "delimited") {
+    const combined = formatDelimitedPair(valA, valB, " / ");
+    return `
+      <input
+        type="text"
+        value="${escapeHtml(combined)}"
+        placeholder="${escapeHtml(delimPh || `${phA} / ${phB}`)}"
+        onchange="commitMatterDelimitedCell(this, '${matterId}', '${fieldGroup}')"
+        onkeydown="handleExcelCellKey(event)"
+        title="콤마(,), 세미콜론(;), 슬래시(/), 파이프(|)로 구분 입력 가능"
+        class="w-full min-w-[170px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs ${monoA ? "font-mono tabular-nums" : ""} text-white outline-none focus:border-emerald-500"
+      />
+    `;
+  }
+  return `
+    <div data-excel-pair="${matterId}:${fieldGroup}" class="flex min-w-[180px] gap-1">
+      <input
+        type="text"
+        data-slot="a"
+        value="${escapeHtml(valA)}"
+        placeholder="${escapeHtml(phA)}"
+        onchange="commitMatterSplitPair(this, '${matterId}', '${fieldGroup}')"
+        onkeydown="handleExcelCellKey(event)"
+        title="콤마(,)·슬래시(/) 구분 입력도 자동 인식됩니다"
+        class="w-1/2 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs ${monoA ? "font-mono tabular-nums" : ""} text-white outline-none focus:border-emerald-500"
+      />
+      <input
+        type="text"
+        data-slot="b"
+        value="${escapeHtml(valB)}"
+        placeholder="${escapeHtml(phB)}"
+        onchange="commitMatterSplitPair(this, '${matterId}', '${fieldGroup}')"
+        onkeydown="handleExcelCellKey(event)"
+        class="w-1/2 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500"
+      />
+    </div>
+  `;
+}
+
+function renderExcelSingleHtml(matterId, field, val, ph, type = "text", mono = false) {
+  return `
+    <input
+      type="${type}"
+      value="${escapeHtml(val)}"
+      placeholder="${escapeHtml(ph)}"
+      onchange="commitMatterSingleCell(this, '${matterId}', '${field}')"
+      onkeydown="handleExcelCellKey(event)"
+      class="w-full min-w-[85px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs ${mono ? "font-mono tabular-nums" : ""} text-white outline-none focus:border-emerald-500"
+    />
+  `;
+}
+
 function renderMattersTableHtml(filtered) {
   const c = state.visibleCols;
-  if (filtered.length === 0) {
+  const visCols = MATTER_COLUMNS.filter((col) => c[col.key]);
+
+  if (filtered.length === 0 && !(state.matterEditMode && state.showNewMatterRow)) {
     return `
       <div class="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 px-6 py-12 text-center">
         <p class="text-sm font-medium text-slate-300">조건에 맞는 사건이 없습니다.</p>
-        <p class="mt-1 text-xs text-slate-500">검색어나 역할 권한(보안 탭)을 확인해 주세요.</p>
+        <p class="mt-1 text-xs text-slate-500">검색어, 열 필터, 또는 역할 권한(보안 탭)을 확인해 주세요.</p>
       </div>
     `;
   }
 
   return `
     <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
-      <div class="custom-scroll max-h-[68vh] overflow-auto">
+      <div class="custom-scroll max-h-[70vh] overflow-auto">
         <table class="w-full whitespace-nowrap text-left text-xs">
           <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
             <tr>
-              <th class="px-3 py-2.5">사건번호 · 사건명</th>
-              <th class="px-3 py-2.5">의뢰인 (지위)</th>
-              <th class="px-3 py-2.5">상대방</th>
-              <th class="px-3 py-2.5">계속기관 · 부서</th>
-              <th class="px-3 py-2.5">기일명 · 잔여일 · 시각</th>
-              <th class="px-3 py-2.5">전자 / 소분류</th>
-              <th class="px-3 py-2.5">수임 / 수행</th>
-              ${c.assistantStaff ? '<th class="px-3 py-2.5">보조</th>' : ""}
-              ${c.assignedDepartment ? '<th class="px-3 py-2.5">담당부서</th>' : ""}
-              ${c.retainedOn ? '<th class="px-3 py-2.5">수임일</th>' : ""}
-              ${c.managementNo ? '<th class="px-3 py-2.5">관리번호</th>' : ""}
-              ${c.externalKey ? '<th class="px-3 py-2.5">키값</th>' : ""}
-              ${c.relatedCaseNo ? '<th class="px-3 py-2.5">관련사건</th>' : ""}
-              ${c.resultNote ? '<th class="px-3 py-2.5">특이[결과]</th>' : ""}
-              ${c.registeredAt ? '<th class="px-3 py-2.5">등록일 / 등록인</th>' : ""}
-              ${c.spare1 ? '<th class="px-3 py-2.5">Spare1 / 2</th>' : ""}
+              ${visCols
+                .map((col) =>
+                  renderFilterThHtml(
+                    "matters",
+                    col.key,
+                    col.label,
+                    state.matterColFilters,
+                    state.matterColSort
+                  )
+                )
+                .join("")}
+              ${state.matterEditMode ? '<th class="px-3 py-2.5 text-right">작업</th>' : ""}
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/80">
+            ${
+              state.matterEditMode && state.showNewMatterRow
+                ? `
+              <tr class="bg-emerald-950/35">
+                ${
+                  c.caseNo
+                    ? `<td class="px-2.5 py-2">
+                        <div class="flex min-w-[180px] gap-1">
+                          <input id="nm-case" type="text" placeholder="사건번호 (또는 번호/사건명)" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
+                          <input id="nm-title" type="text" placeholder="사건명" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
+                        </div>
+                      </td>`
+                    : ""
+                }
+                ${
+                  c.client
+                    ? `<td class="px-2.5 py-2"><input id="nm-client" type="text" placeholder="의뢰인 / 지위" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${
+                  c.opponent
+                    ? `<td class="px-2.5 py-2"><input id="nm-opp" type="text" placeholder="상대방" class="w-full min-w-[100px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${
+                  c.court
+                    ? `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="기관 / 부서" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${c.hearing ? `<td class="px-2.5 py-2 text-[11px] text-slate-400">추가 후 입력</td>` : ""}
+                ${
+                  c.category
+                    ? `<td class="px-2.5 py-2">
+                        <div class="flex items-center gap-1">
+                          <select id="nm-subcat" class="rounded border border-emerald-600/60 bg-slate-950 px-1.5 py-1 text-xs text-white">
+                            ${["민사", "상사", "형사", "가사", "행정", "기타"].map((sc) => `<option value="${sc}">${sc}</option>`).join("")}
+                          </select>
+                          <label class="flex items-center gap-1 text-[11px] text-slate-200">
+                            <input id="nm-elec" type="checkbox" checked /> ELEC
+                          </label>
+                        </div>
+                      </td>`
+                    : ""
+                }
+                ${
+                  c.lawyers
+                    ? `<td class="px-2.5 py-2"><input id="nm-lawyers" type="text" placeholder="수임 / 수행" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${
+                  c.managementNo
+                    ? `<td class="px-2.5 py-2"><input id="nm-mgmt" type="text" placeholder="LV-2026-..." class="w-28 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${
+                  c.retainedOn
+                    ? `<td class="px-2.5 py-2"><input id="nm-retained" type="date" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
+                    : ""
+                }
+                ${c.assistantStaff ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.assignedDepartment ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.externalKey ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.relatedCaseNo ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.resultNote ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.registeredAt ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${c.spare1 ? `<td class="px-2.5 py-2">-</td>` : ""}
+                <td class="px-2.5 py-2 text-right">
+                  <button type="button" onclick="addInlineMatterRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">
+                    ✓ 추가
+                  </button>
+                </td>
+              </tr>`
+                : ""
+            }
             ${filtered
               .map((m) => {
-                const isSelected = state.inspectorOpen && m.id === state.selectedMatterId;
-                const clientP = m.parties.filter((p) => p.role === "의뢰인");
+                const isSelected = state.detailModal?.kind === "matter" && state.detailModal.id === m.id;
+                const clientP = m.parties.find((p) => p.role === "의뢰인");
                 const oppP = m.parties.filter((p) => p.role === "상대방");
+                const oppText = oppP.map((p) => p.name).join(", ");
                 const nextH = m.hearings[0];
                 const hBadge = nextH ? formatHearingBadge(nextH.scheduledAt) : null;
                 const unacked = m.hearings.filter((h) => h.changeState !== "confirmed").length;
+                const edit = state.matterEditMode;
+                const confirmingDel = state.matterConfirmDeleteId === m.id;
 
                 return `
                   <tr
-                    data-matter-row="${m.id}"
-                    class="cursor-pointer ${
-                      isSelected ? "bg-emerald-950/40" : "hover:bg-slate-800/50"
+                    ${edit ? "" : `data-matter-row="${m.id}"`}
+                    class="${
+                      edit
+                        ? "hover:bg-slate-800/35"
+                        : `cursor-pointer ${isSelected ? "bg-emerald-950/40" : "hover:bg-slate-800/50"}`
                     }"
                   >
-                    <td class="px-3 py-2.5">
-                      <div class="max-w-[220px] truncate">
-                        <span class="font-mono font-semibold tabular-nums text-emerald-300">${escapeHtml(m.caseNo)}</span>
-                        ${
-                          unacked > 0
-                            ? `<span class="ml-1 rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-semibold text-amber-300">Ack ${unacked}</span>`
-                            : ""
-                        }
-                        <p class="truncate text-slate-200">${escapeHtml(m.title)}</p>
-                      </div>
-                    </td>
-                    <td class="px-3 py-2.5">
-                      ${clientP
-                        .map(
-                          (p) =>
-                            `<span class="font-medium text-white">${escapeHtml(p.name)}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${escapeHtml(p.position || m.clientPosition || "")}</span>`
-                        )
-                        .join(" ")}
-                    </td>
-                    <td class="px-3 py-2.5 text-slate-300">${escapeHtml(oppP.map((p) => p.name).join(", ") || "-")}</td>
-                    <td class="px-3 py-2.5 text-slate-300">${escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "-")}</td>
-                    <td class="px-3 py-2.5 tabular-nums">
-                      ${
-                        hBadge
-                          ? `<span class="mr-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              hBadge.urgent ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
-                            }">${hBadge.dLabel}</span><span class="text-slate-200">${escapeHtml(nextH.hearingType)} · ${hBadge.text}</span>`
-                          : '<span class="text-slate-500">-</span>'
-                      }
-                    </td>
-                    <td class="px-3 py-2.5">
-                      ${m.isElectronic ? '<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}
-                      <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>
-                    </td>
-                    <td class="px-3 py-2.5 text-slate-300">${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")}</td>
-                    ${c.assistantStaff ? `<td class="px-3 py-2.5 text-slate-400">${escapeHtml(m.assistantStaff || "-")}</td>` : ""}
-                    ${c.assignedDepartment ? `<td class="px-3 py-2.5 text-slate-400">${escapeHtml(m.assignedDepartment || "-")}</td>` : ""}
-                    ${c.retainedOn ? `<td class="px-3 py-2.5 tabular-nums text-slate-400">${escapeHtml(m.retainedOn || "-")}</td>` : ""}
-                    ${c.managementNo ? `<td class="px-3 py-2.5 font-mono tabular-nums text-slate-400">${escapeHtml(m.managementNo || "-")}</td>` : ""}
-                    ${c.externalKey ? `<td class="px-3 py-2.5 font-mono tabular-nums text-slate-400">${escapeHtml(m.externalKey || "-")}</td>` : ""}
-                    ${c.relatedCaseNo ? `<td class="px-3 py-2.5 font-mono text-slate-400">${escapeHtml(m.relatedCaseNo || "-")}</td>` : ""}
-                    ${c.resultNote ? `<td class="px-3 py-2.5 text-slate-400">${escapeHtml(m.resultNote || "-")}</td>` : ""}
-                    ${c.registeredAt ? `<td class="px-3 py-2.5 tabular-nums text-slate-400">${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}</td>` : ""}
-                    ${c.spare1 ? `<td class="px-3 py-2.5 text-slate-400">${escapeHtml([m.spare1, m.spare2].filter(Boolean).join(" / ") || "-")}</td>` : ""}
+                    ${
+                      c.caseNo
+                        ? `<td class="px-3 py-2">${
+                            edit
+                              ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
+                              : `<div class="max-w-[230px] truncate">
+                                  <span class="font-mono font-semibold tabular-nums text-emerald-300">${escapeHtml(m.caseNo)}</span>
+                                  ${unacked > 0 ? `<span class="ml-1 rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-semibold text-amber-300">Ack ${unacked}</span>` : ""}
+                                  <p class="truncate text-slate-200">${escapeHtml(m.title)}</p>
+                                </div>`
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.client
+                        ? `<td class="px-3 py-2">${
+                            edit
+                              ? renderExcelPairHtml(
+                                  m.id,
+                                  "client",
+                                  clientP?.name || "",
+                                  clientP?.position || m.clientPosition || "",
+                                  "의뢰인",
+                                  "지위",
+                                  "의뢰인 / 지위"
+                                )
+                              : clientP
+                              ? `<span class="font-medium text-white">${escapeHtml(clientP.name)}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${escapeHtml(clientP.position || m.clientPosition || "")}</span>`
+                              : '<span class="text-slate-500">-</span>'
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.opponent
+                        ? `<td class="px-3 py-2 text-slate-300">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "opponent", oppText, "상대방")
+                              : escapeHtml(oppText || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.court
+                        ? `<td class="px-3 py-2 text-slate-300">${
+                            edit
+                              ? renderExcelPairHtml(m.id, "court", m.courtName || "", m.courtDepartment || "", "계속기관", "계속부서", "기관 / 부서")
+                              : escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.hearing
+                        ? `<td class="px-3 py-2 tabular-nums">${
+                            edit
+                              ? renderExcelPairHtml(
+                                  m.id,
+                                  "hearing",
+                                  nextH?.hearingType || "",
+                                  hBadge ? hBadge.kstDate : "",
+                                  "기일명",
+                                  "YYYY-MM-DD",
+                                  "기일명 / YYYY-MM-DD"
+                                )
+                              : hBadge
+                              ? `<span class="mr-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  hBadge.urgent ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+                                }">${hBadge.dLabel}</span><span class="text-slate-200">${escapeHtml(nextH.hearingType)} · ${hBadge.text}</span>`
+                              : '<span class="text-slate-500">-</span>'
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.category
+                        ? `<td class="px-3 py-2">${
+                            edit
+                              ? `<div class="flex items-center gap-1.5">
+                                  <select onchange="commitMatterSingleCell(this, '${m.id}', 'subCategory')" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
+                                    ${["민사", "상사", "형사", "가사", "행정", "기타"]
+                                      .map((sc) => `<option value="${sc}" ${m.subCategory === sc ? "selected" : ""}>${sc}</option>`)
+                                      .join("")}
+                                  </select>
+                                  <label class="flex cursor-pointer items-center gap-1 text-[11px] text-slate-300">
+                                    <input type="checkbox" ${m.isElectronic ? "checked" : ""} onchange="commitMatterElec('${m.id}', this.checked)" class="accent-emerald-500" />
+                                    ELEC
+                                  </label>
+                                </div>`
+                              : `${m.isElectronic ? '<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>`
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.lawyers
+                        ? `<td class="px-3 py-2 text-slate-300">${
+                            edit
+                              ? renderExcelPairHtml(m.id, "lawyers", m.retainingLawyer || "", m.handlingLawyer || "", "수임", "수행", "수임 / 수행")
+                              : `${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")}`
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.managementNo
+                        ? `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "managementNo", m.managementNo || "", "관리번호", "text", true)
+                              : escapeHtml(m.managementNo || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.retainedOn
+                        ? `<td class="px-3 py-2 tabular-nums text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "retainedOn", m.retainedOn || "", "", "date")
+                              : escapeHtml(m.retainedOn || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.assistantStaff
+                        ? `<td class="px-3 py-2 text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "assistantStaff", m.assistantStaff || "", "보조")
+                              : escapeHtml(m.assistantStaff || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.assignedDepartment
+                        ? `<td class="px-3 py-2 text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "assignedDepartment", m.assignedDepartment || "", "담당부서")
+                              : escapeHtml(m.assignedDepartment || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.externalKey
+                        ? `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "externalKey", m.externalKey || "", "키값", "text", true)
+                              : escapeHtml(m.externalKey || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.relatedCaseNo
+                        ? `<td class="px-3 py-2 font-mono text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "relatedCaseNo", m.relatedCaseNo || "", "관련사건", "text", true)
+                              : escapeHtml(m.relatedCaseNo || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.resultNote
+                        ? `<td class="px-3 py-2 text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "resultNote", m.resultNote || "", "특이[결과]")
+                              : escapeHtml(m.resultNote || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.registeredAt
+                        ? `<td class="px-3 py-2 tabular-nums text-slate-400">${
+                            edit
+                              ? renderExcelSingleHtml(m.id, "registeredByName", m.registeredByName || "", "등록인")
+                              : `${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}`
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      c.spare1
+                        ? `<td class="px-3 py-2 text-slate-400">${
+                            edit
+                              ? renderExcelPairHtml(m.id, "spare", m.spare1 || "", m.spare2 || "", "Spare1", "Spare2", "Spare1 / Spare2")
+                              : escapeHtml([m.spare1, m.spare2].filter(Boolean).join(" / ") || "-")
+                          }</td>`
+                        : ""
+                    }
+                    ${
+                      edit
+                        ? `<td class="px-3 py-2 text-right">
+                            <div class="inline-flex items-center gap-1">
+                              <button type="button" onclick="openDetailModal('matter', '${m.id}')" class="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
+                              ${
+                                confirmingDel
+                                  ? `<button type="button" onclick="confirmDeleteMatter('${m.id}')" class="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-500">확인</button>
+                                     <button type="button" onclick="cancelDeleteMatter()" class="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300">취소</button>`
+                                  : `<button type="button" onclick="askDeleteMatter('${m.id}')" class="rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
+                              }
+                            </div>
+                          </td>`
+                        : ""
+                    }
                   </tr>
                 `;
               })
@@ -890,128 +1444,15 @@ function renderMattersTableHtml(filtered) {
   `;
 }
 
-function renderInspectorHtml(m) {
-  if (!state.inspectorOpen || !m) return "";
-  return `
-    <div class="custom-scroll sticky top-20 max-h-[76vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/95 p-5 shadow-2xl">
-      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(m.caseNo)}</span>
-            ${m.isElectronic ? '<span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}
-            <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>
-          </div>
-          <h2 class="mt-1 truncate text-base font-semibold text-white">${escapeHtml(m.title)}</h2>
-          <p class="text-xs text-slate-400">${escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · "))}</p>
-        </div>
-        <button type="button" onclick="closeInspector()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white" title="닫기 (ESC)">✕</button>
-      </div>
-
-      <div class="mt-3 flex flex-wrap gap-2">
-        <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">
-          ↻ 지금 법원 동기화
-        </button>
-        <button type="button" onclick="openMatter('${m.id}')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500">
-          전체 상세 화면 →
-        </button>
-      </div>
-
-      <div class="mt-4 flex flex-wrap gap-1.5">
-        ${m.parties
-          .map(
-            (p) =>
-              `<span class="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-200">${escapeHtml(p.position || p.role)}: <strong>${escapeHtml(p.name)}</strong></span>`
-          )
-          .join("")}
-      </div>
-
-      <div class="mt-5 space-y-2">
-        <h3 class="text-xs font-semibold text-slate-300">기일 히스토리 (${m.hearings.length})</h3>
-        ${
-          m.hearings.length === 0
-            ? '<p class="rounded-xl bg-slate-950/60 px-3 py-3 text-xs text-slate-500">등록된 기일이 없습니다.</p>'
-            : m.hearings
-                .map(
-                  (h) => `
-              <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2.5 text-xs ${
-                h.changeState !== "confirmed" ? "border-l-4 border-l-amber-500" : ""
-              }">
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-semibold text-white">${escapeHtml(h.hearingType)}</span>
-                    <span class="rounded px-1.5 py-0.5 text-[10px] ${
-                      h.changeState === "confirmed"
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-amber-500/20 text-amber-300"
-                    }">${h.changeState === "confirmed" ? "확인완료" : h.changeState === "updated" ? "변경됨" : "신규"}</span>
-                  </div>
-                  <p class="mt-0.5 tabular-nums text-slate-400">${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtroom)}</p>
-                </div>
-                ${
-                  h.changeState !== "confirmed"
-                    ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500">Ack</button>`
-                    : ""
-                }
-              </div>
-            `
-                )
-                .join("")
-        }
-      </div>
-
-      <dl class="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-4 text-xs">
-        <div>
-          <dt class="text-[11px] text-slate-500">수임 / 수행 / 보조</dt>
-          <dd class="text-slate-200">${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")} / ${escapeHtml(m.assistantStaff || "-")}</dd>
-        </div>
-        <div>
-          <dt class="text-[11px] text-slate-500">담당부서 / 수임일</dt>
-          <dd class="tabular-nums text-slate-200">${escapeHtml(m.assignedDepartment || "-")} / ${escapeHtml(m.retainedOn || "-")}</dd>
-        </div>
-        <div>
-          <dt class="text-[11px] text-slate-500">키값 / 관리번호</dt>
-          <dd class="font-mono tabular-nums text-slate-200">${escapeHtml(m.externalKey || "-")} / ${escapeHtml(m.managementNo || "-")}</dd>
-        </div>
-        <div>
-          <dt class="text-[11px] text-slate-500">등록일 / 등록인</dt>
-          <dd class="tabular-nums text-slate-200">${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}</dd>
-        </div>
-        <div>
-          <dt class="text-[11px] text-slate-500">관련사건</dt>
-          <dd class="font-mono text-slate-200">${escapeHtml(m.relatedCaseNo || "-")}</dd>
-        </div>
-        <div>
-          <dt class="text-[11px] text-slate-500">특이[결과]</dt>
-          <dd class="text-slate-200">${escapeHtml(m.resultNote || "-")}</dd>
-        </div>
-        <div class="col-span-2">
-          <dt class="text-[11px] text-slate-500">Spare1 / Spare2</dt>
-          <dd class="text-slate-300">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd>
-        </div>
-      </dl>
-    </div>
-  `;
-}
-
 function patchMattersWorkspace() {
   const filtered = getFilteredMatters();
   const visibleCount = getVisibleMatters().length;
   const countBadge = document.getElementById("matters-count-badge");
   if (countBadge) countBadge.textContent = `${filtered.length} / ${visibleCount}건`;
 
-  const gridWrap = document.getElementById("matters-split-grid");
   const tableWrap = document.getElementById("matters-table-container");
-  const inspectorWrap = document.getElementById("matter-inspector-container");
-  if (!gridWrap || !tableWrap || !inspectorWrap) return;
-
-  const selected = filtered.find((m) => m.id === state.selectedMatterId) || null;
-  const showInspector = state.inspectorOpen && Boolean(selected);
-
-  tableWrap.className = showInspector ? "min-w-0 lg:col-span-7" : "min-w-0 lg:col-span-12";
-  inspectorWrap.className = showInspector ? "lg:col-span-5" : "hidden";
-
+  if (!tableWrap) return;
   tableWrap.innerHTML = renderMattersTableHtml(filtered);
-  inspectorWrap.innerHTML = showInspector ? renderInspectorHtml(selected) : "";
 }
 
 function renderMatters() {
@@ -1025,17 +1466,7 @@ function renderMatters() {
     { key: "unacked", label: "미확인 기일" },
     { key: "elec", label: "ELEC 전자" },
   ];
-  const optCols = [
-    { key: "externalKey", label: "키값 (A)" },
-    { key: "managementNo", label: "관리번호 (W)" },
-    { key: "retainedOn", label: "수임일 (V)" },
-    { key: "assistantStaff", label: "보조 (R)" },
-    { key: "assignedDepartment", label: "담당부서 (S)" },
-    { key: "relatedCaseNo", label: "관련사건 (M)" },
-    { key: "resultNote", label: "특이[결과] (L)" },
-    { key: "registeredAt", label: "등록일/인 (T/U)" },
-    { key: "spare1", label: "Spare1/2 (X/Y)" },
-  ];
+  const activeColFilterCount = Object.values(state.matterColFilters).filter(Array.isArray).length;
 
   return `
     <div class="space-y-4">
@@ -1046,15 +1477,25 @@ function renderMatters() {
             <span id="matters-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300"></span>
           </div>
           <p class="mt-0.5 text-xs text-slate-400">
-            로탑 25개 열 호환 · <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> 권한 기준 즉시 필터링 · 행 클릭 시 우측 인스펙터 0ms 전환 (↑↓/ESC)
+            열 제목 클릭 필터 · <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> 권한 · 보기/편집(엑셀 직접 입력 · 구분자 인식) · 행 클릭 시 상세 모달
           </p>
         </div>
-        <button type="button" onclick="openIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-          + 빠른 사건 등록
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
+            <button type="button" onclick="setMatterEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!state.matterEditMode ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
+              👁 보기 모드
+            </button>
+            <button type="button" onclick="setMatterEditMode(true)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${state.matterEditMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
+              ✎ 편집 모드
+            </button>
+          </div>
+          <button type="button" onclick="openIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            + 빠른 사건 등록
+          </button>
+        </div>
       </div>
 
-      <!-- Fixed Search & Filter Toolbar (Never re-rendered while typing) -->
+      <!-- Fixed Search & Filter Toolbar -->
       <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
         <div class="flex flex-wrap items-center gap-2">
           <div class="flex min-w-[260px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 focus-within:border-emerald-500">
@@ -1090,7 +1531,7 @@ function renderMatters() {
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             ${filters
               .map(
                 (f) => `
@@ -1102,48 +1543,92 @@ function renderMatters() {
             `
               )
               .join("")}
+            ${
+              activeColFilterCount > 0
+                ? `<button type="button" onclick="clearAllMatterColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 열 필터 ${activeColFilterCount}개 초기화</button>`
+                : ""
+            }
           </div>
 
           <div class="relative flex flex-wrap items-center gap-2">
-            <div class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
-              <button type="button" onclick="applyColPreset('core')" class="rounded-md px-2 py-1 text-[11px] font-medium ${
-                state.colPreset === "core" ? "bg-slate-800 text-white" : "text-slate-400"
-              }">핵심 보기</button>
-              <button type="button" onclick="applyColPreset('all')" class="rounded-md px-2 py-1 text-[11px] font-medium ${
-                state.colPreset === "all" ? "bg-slate-800 text-white" : "text-slate-400"
-              }">로탑 25열 전체</button>
+            <div class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <button type="button" onclick="applyColPreset('core')" class="rounded-md px-2.5 py-1 text-[11px] font-medium ${
+                state.colPresetId === "core" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+              }">핵심 열 보기</button>
+              <button type="button" onclick="applyColPreset('all')" class="rounded-md px-2.5 py-1 text-[11px] font-medium ${
+                state.colPresetId === "all" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+              }">전체 열 보기</button>
+              ${state.savedColPresets
+                .map(
+                  (preset) => `
+                <div class="inline-flex items-center rounded-md text-[11px] font-medium ${
+                  state.colPresetId === preset.id
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-800/80 text-slate-300 hover:bg-slate-800"
+                }">
+                  <button type="button" onclick="applyColPreset('${escapeHtml(preset.id)}')" class="px-2 py-1">${escapeHtml(preset.name)}</button>
+                  <button type="button" onclick="deleteSavedColPreset('${escapeHtml(preset.id)}')" title="저장된 열 조합 삭제" class="pr-1.5 opacity-75 hover:opacity-100">×</button>
+                </div>
+              `
+                )
+                .join("")}
             </div>
-            <button type="button" onclick="toggleColPicker()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white">
+            <button type="button" id="btn-toggle-col-picker" onclick="toggleColPicker()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white">
               열 선택
             </button>
             ${
               state.colPickerOpen
-                ? `<div class="absolute top-9 right-0 z-20 w-52 rounded-xl border border-slate-700 bg-slate-900 p-3 shadow-2xl">
-                    <p class="mb-2 text-[11px] font-semibold text-slate-400">로탑 추가 열 표시</p>
-                    <div class="space-y-1.5">
-                      ${optCols
-                        .map(
-                          (col) => `
-                        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+                ? `<div class="absolute top-9 right-0 z-30 w-72 rounded-xl border border-slate-700 bg-slate-900 p-3.5 shadow-2xl">
+                    <div class="mb-2 flex items-center justify-between">
+                      <p class="text-xs font-semibold text-slate-200">표시 열 선택 &amp; 조합 저장</p>
+                      <button type="button" onclick="toggleColPicker()" class="text-slate-400 hover:text-white">✕</button>
+                    </div>
+                    <div class="custom-scroll max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                      ${MATTER_COLUMNS.map(
+                        (col) => `
+                        <label class="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-xs text-slate-200 hover:bg-slate-800">
                           <input type="checkbox" ${state.visibleCols[col.key] ? "checked" : ""} onchange="toggleMatterCol('${col.key}')" class="h-3.5 w-3.5 accent-emerald-500" />
-                          ${col.label}
+                          ${escapeHtml(col.label)}
                         </label>
                       `
-                        )
-                        .join("")}
+                      ).join("")}
+                    </div>
+                    <div class="mt-3 border-t border-slate-800 pt-2.5">
+                      <p class="mb-1.5 text-[11px] text-slate-400">선택 결과를 버튼으로 저장</p>
+                      <div class="flex gap-1.5">
+                        <input id="col-preset-name-input" type="text" placeholder="예: 기일·담당자 중심" onkeydown="if(event.key==='Enter'){event.preventDefault();saveCurrentColPreset();}" class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white outline-none focus:border-emerald-500" />
+                        <button type="button" onclick="saveCurrentColPreset()" class="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">저장</button>
+                      </div>
                     </div>
                   </div>`
                 : ""
             }
           </div>
         </div>
+
+        ${
+          state.matterEditMode
+            ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
+            <span class="text-slate-200">
+              <strong class="text-emerald-300">엑셀 직접 편집 활성화</strong> · 셀 수정 후 Enter 또는 Tab 이동 시 즉시 반영됩니다.
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+                <button type="button" onclick="setMatterInputMode('split')" class="rounded-md px-2 py-0.5 text-[11px] font-medium ${state.matterInputMode === "split" ? "bg-emerald-600 text-white" : "text-slate-400"}">입력 방식: 칸칸이</button>
+                <button type="button" onclick="setMatterInputMode('delimited')" class="rounded-md px-2 py-0.5 text-[11px] font-medium ${state.matterInputMode === "delimited" ? "bg-emerald-600 text-white" : "text-slate-400"}">구분자(,;/ )</button>
+              </div>
+              <button type="button" onclick="toggleNewMatterRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">
+                ${state.showNewMatterRow ? "새 행 닫기" : "+ 새 행 추가 (Excel)"}
+              </button>
+            </div>
+          </div>`
+            : ""
+        }
       </div>
 
-      <!-- Partial-patched Split Grid -->
-      <div id="matters-split-grid" class="grid gap-4 lg:grid-cols-12">
-        <div id="matters-table-container" class="min-w-0 lg:col-span-12"></div>
-        <aside id="matter-inspector-container" class="hidden"></aside>
-      </div>
+      <!-- Full-width Table Container (Row click opens Detail Modal) -->
+      <div id="matters-table-container"></div>
     </div>
   `;
 }
@@ -1173,6 +1658,7 @@ function bindMattersEvents() {
   const sortSel = document.getElementById("matters-sort-select");
   if (sortSel) {
     sortSel.addEventListener("change", (e) => {
+      state.matterColSort = null;
       state.matterSort = e.target.value;
       patchMattersWorkspace();
     });
@@ -1180,11 +1666,11 @@ function bindMattersEvents() {
   const tableContainer = document.getElementById("matters-table-container");
   if (tableContainer) {
     tableContainer.addEventListener("click", (e) => {
+      if (state.matterEditMode) return;
+      if (e.target.closest("th")) return;
       const row = e.target.closest("[data-matter-row]");
       if (!row) return;
-      state.selectedMatterId = row.getAttribute("data-matter-row");
-      state.inspectorOpen = true;
-      patchMattersWorkspace();
+      window.openDetailModal("matter", row.getAttribute("data-matter-row"));
     });
   }
   patchMattersWorkspace();
@@ -1284,77 +1770,204 @@ function renderMatterDetail() {
 }
 
 function renderClients() {
-  const q = state.clientQuery.trim();
-  const qNorm = q.toLowerCase();
-  const qCho = extractChosung(q);
-
-  const rows = state.clients.filter((c) => {
-    if (!q) return true;
-    if (/^\d{4}$/.test(q)) {
-      return c.phone.replace(/\D/g, "").endsWith(q);
-    }
-    return (
-      c.name.toLowerCase().includes(qNorm) ||
-      extractChosung(c.name).includes(qCho) ||
-      c.memo.toLowerCase().includes(qNorm)
-    );
-  });
+  const rows = getFilteredClients();
+  const edit = state.clientEditMode;
+  const activeColFilterCount = Object.values(state.clientColFilters).filter(Array.isArray).length;
 
   return `
-    <div class="space-y-6">
-      <div>
-        <h1 class="text-xl font-bold text-white">고객(의뢰인) · PII 암호화 관리</h1>
-        <p class="text-xs text-slate-400">
-          주민번호·연락처는 DB에 AES-256-GCM 암호화 저장되며, 원문 열람 시 즉시 감사로그가 기록됩니다.
-        </p>
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl font-bold text-white">고객(의뢰인) · PII 암호화 관리</h1>
+            <span id="clients-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">${rows.length} / ${state.clients.length}명</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-400">
+            열 제목 클릭 필터 · 보기/편집(엑셀 직접 입력 · 구분자 인식) · 행 클릭 시 상세 모달
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
+            <button type="button" onclick="setClientEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!edit ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
+              👁 보기 모드
+            </button>
+            <button type="button" onclick="setClientEditMode(true)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${edit ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
+              ✎ 편집 모드
+            </button>
+          </div>
+          <button type="button" onclick="openClientIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            + 새 고객 등록
+          </button>
+        </div>
       </div>
 
-      <div class="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5">
-        <input
-          type="text"
-          value="${escapeHtml(state.clientQuery)}"
-          oninput="setClientQuery(this.value)"
-          placeholder="성명, 한글 초성(ㅎㄱㄷ), 전화번호 뒷4자리(5678, 4321) 입력..."
-          class="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
-        />
+      <div class="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 focus-within:border-emerald-500">
+            <span class="text-emerald-400 text-xs">🔍</span>
+            <input
+              type="text"
+              value="${escapeHtml(state.clientQuery)}"
+              oninput="setClientQuery(this.value)"
+              placeholder="성명, 한글 초성(ㅎㄱㄷ), 전화번호 뒷4자리(5678, 4321) 입력..."
+              class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+            />
+          </div>
+          ${
+            activeColFilterCount > 0
+              ? `<button type="button" onclick="clearAllClientColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 열 필터 ${activeColFilterCount}개 초기화</button>`
+              : ""
+          }
+        </div>
+
+        ${
+          edit
+            ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
+            <span class="text-slate-200">
+              <strong class="text-emerald-300">엑셀 직접 편집</strong> · 연락처/식별번호는 새 값 입력 시에만 갱신되며 * 마스킹 값은 덮어쓰지 않습니다.
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+                <button type="button" onclick="setClientInputMode('split')" class="rounded-md px-2 py-0.5 text-[11px] font-medium ${state.clientInputMode === "split" ? "bg-emerald-600 text-white" : "text-slate-400"}">입력 방식: 칸칸이</button>
+                <button type="button" onclick="setClientInputMode('delimited')" class="rounded-md px-2 py-0.5 text-[11px] font-medium ${state.clientInputMode === "delimited" ? "bg-emerald-600 text-white" : "text-slate-400"}">구분자(,;/ )</button>
+              </div>
+              <button type="button" onclick="toggleNewClientRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">
+                ${state.showNewClientRow ? "새 행 닫기" : "+ 새 행 추가 (Excel)"}
+              </button>
+            </div>
+          </div>`
+            : ""
+        }
       </div>
 
-      <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/50">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-slate-800 bg-slate-900 text-xs text-slate-400">
-            <tr>
-              <th class="px-4 py-3">구분</th>
-              <th class="px-4 py-3">성명 / 법인명</th>
-              <th class="px-4 py-3">연락처</th>
-              <th class="px-4 py-3">주민/사업자번호</th>
-              <th class="px-4 py-3">PII 복호화</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800/80">
-            ${rows
-              .map((c) => {
-                const isRevealed = Boolean(state.revealedClients[c.id]);
-                return `
-                <tr class="hover:bg-slate-900/80">
-                  <td class="px-4 py-3 text-xs text-slate-400">${c.type === "corp" ? "법인" : "개인"}</td>
-                  <td class="px-4 py-3 font-medium text-white">${escapeHtml(c.name)}</td>
-                  <td class="px-4 py-3 font-mono text-xs tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
-                    ${isRevealed ? escapeHtml(c.phone) : escapeHtml(c.phoneMasked)}
+      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+        <div class="custom-scroll max-h-[68vh] overflow-auto">
+          <table class="w-full whitespace-nowrap text-left text-xs">
+            <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
+              <tr>
+                ${CLIENT_COLUMNS.map((col) =>
+                  renderFilterThHtml(
+                    "clients",
+                    col.key,
+                    col.label,
+                    state.clientColFilters,
+                    state.clientColSort
+                  )
+                ).join("")}
+                <th class="px-3.5 py-2.5 text-right">${edit ? "PII · 작업" : "PII 복호화"}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">
+              ${
+                edit && state.showNewClientRow
+                  ? `
+                <tr class="bg-emerald-950/35">
+                  <td class="px-3 py-2">
+                    ${
+                      state.clientInputMode === "delimited"
+                        ? '<span class="text-[11px] text-slate-400">다음 칸 구분입력</span>'
+                        : `<select id="nc-type" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white"><option value="person">개인</option><option value="corp">법인</option></select>`
+                    }
                   </td>
-                  <td class="px-4 py-3 font-mono text-xs tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
-                    ${isRevealed ? escapeHtml(c.idNumber) : escapeHtml(c.idMasked)}
+                  <td class="px-3 py-2">
+                    <input id="nc-name" type="text" placeholder="${state.clientInputMode === "delimited" ? "법인 / (주)새롬" : "성명 / 법인명 *"}" class="w-full min-w-[140px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
                   </td>
-                  <td class="px-4 py-3">
-                    <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
-                      ${isRevealed ? "다시 가리기" : "👁 원문 보기 (로그기록)"}
-                    </button>
+                  <td class="px-3 py-2">
+                    <input id="nc-phone" type="text" placeholder="${state.clientInputMode === "delimited" ? "연락처 / 주민·사업자번호" : "010-0000-0000"}" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
                   </td>
-                </tr>
-              `;
-              })
-              .join("")}
-          </tbody>
-        </table>
+                  <td class="px-3 py-2">
+                    <input id="nc-id" type="text" placeholder="주민/사업자번호" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
+                  </td>
+                  <td class="px-3 py-2">
+                    <input id="nc-memo" type="text" placeholder="메모" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
+                  </td>
+                  <td class="px-3 py-2 text-right">
+                    <button type="button" onclick="addInlineClientRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">✓ 추가</button>
+                  </td>
+                </tr>`
+                  : ""
+              }
+              ${rows
+                .map((c) => {
+                  const isRevealed = Boolean(state.revealedClients[c.id]);
+                  const confirmingDel = state.clientConfirmDeleteId === c.id;
+                  return `
+                  <tr
+                    ${edit ? "" : `onclick="openDetailModal('client', '${c.id}')"`}
+                    class="${edit ? "hover:bg-slate-900/70" : "cursor-pointer hover:bg-slate-800/50"}"
+                  >
+                    <td class="px-3.5 py-2.5 text-slate-300">
+                      ${
+                        edit
+                          ? `<select onchange="commitClientField('${c.id}', 'type', this.value)" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
+                              <option value="person" ${c.type === "person" ? "selected" : ""}>개인</option>
+                              <option value="corp" ${c.type === "corp" ? "selected" : ""}>법인</option>
+                            </select>`
+                          : `<span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>`
+                      }
+                    </td>
+                    <td class="px-3.5 py-2.5 font-medium text-white">
+                      ${
+                        edit
+                          ? state.clientInputMode === "delimited"
+                            ? `<input type="text" value="${escapeHtml(`${c.type === "corp" ? "법인" : "개인"} / ${c.name}`)}" onchange="commitClientDelimitedName(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" title="개인 또는 법인 / 성명" class="w-full min-w-[160px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+                            : `<input type="text" value="${escapeHtml(c.name)}" onchange="commitClientField('${c.id}', 'name', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+                          : escapeHtml(c.name)
+                      }
+                    </td>
+                    <td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
+                      ${
+                        edit
+                          ? state.clientInputMode === "delimited"
+                            ? `<input type="text" value="${isRevealed ? escapeHtml(`${c.phone} / ${c.idNumber}`) : ""}" placeholder="${escapeHtml(`${c.phoneMasked} / ${c.idMasked}`)}" onchange="commitClientDelimitedPii(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[180px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+                            : `<input type="text" value="${isRevealed ? escapeHtml(c.phone) : ""}" placeholder="${escapeHtml(c.phoneMasked || "새 연락처")}" onchange="commitClientField('${c.id}', 'phone', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+                          : isRevealed
+                          ? escapeHtml(c.phone)
+                          : escapeHtml(c.phoneMasked)
+                      }
+                    </td>
+                    <td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
+                      ${
+                        edit
+                          ? `<input type="text" value="${isRevealed ? escapeHtml(c.idNumber) : ""}" placeholder="${escapeHtml(c.idMasked || "식별번호")}" onchange="commitClientField('${c.id}', 'idNumber', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[130px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+                          : isRevealed
+                          ? escapeHtml(c.idNumber)
+                          : escapeHtml(c.idMasked)
+                      }
+                    </td>
+                    <td class="max-w-[200px] truncate px-3.5 py-2.5 text-slate-400">
+                      ${
+                        edit
+                          ? `<input type="text" value="${escapeHtml(c.memo || "")}" placeholder="메모" onchange="commitClientField('${c.id}', 'memo', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+                          : escapeHtml(c.memo || "-")
+                      }
+                    </td>
+                    <td class="px-3.5 py-2.5 text-right" onclick="event.stopPropagation()">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
+                          ${isRevealed ? "다시 가리기" : "👁 원문 보기"}
+                        </button>
+                        ${
+                          edit
+                            ? `<button type="button" onclick="openDetailModal('client', '${c.id}')" class="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
+                               ${
+                                 confirmingDel
+                                   ? `<button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white">확인</button>
+                                      <button type="button" onclick="cancelDeleteClient()" class="rounded border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300">취소</button>`
+                                   : `<button type="button" onclick="askDeleteClient('${c.id}')" class="rounded border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
+                               }`
+                            : ""
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
@@ -1548,19 +2161,17 @@ function renderApp() {
 // Interactive Demo Actions
 // ==========================================
 window.switchTab = function (tab) {
+  closeColFilterPopover();
   state.activeTab = tab;
   renderApp();
 };
 
 window.openMatter = function (matterId) {
+  closeColFilterPopover();
+  closeDetailModal();
   state.selectedMatterId = matterId;
   state.activeTab = "matterDetail";
   renderApp();
-};
-
-window.closeInspector = function () {
-  state.inspectorOpen = false;
-  patchMattersWorkspace();
 };
 
 window.setMatterFilter = function (key) {
@@ -1568,12 +2179,40 @@ window.setMatterFilter = function (key) {
   renderApp();
 };
 
-window.applyColPreset = function (preset) {
-  state.colPreset = preset;
-  const val = preset === "all";
-  Object.keys(state.visibleCols).forEach((k) => {
-    state.visibleCols[k] = val ? true : k === "managementNo" || k === "retainedOn";
-  });
+window.setMatterEditMode = function (on) {
+  closeColFilterPopover();
+  state.matterEditMode = on;
+  if (!on) state.showNewMatterRow = false;
+  state.matterConfirmDeleteId = null;
+  renderApp();
+};
+
+window.setMatterInputMode = function (mode) {
+  state.matterInputMode = mode;
+  renderApp();
+};
+
+window.toggleNewMatterRow = function () {
+  state.showNewMatterRow = !state.showNewMatterRow;
+  patchMattersWorkspace();
+};
+
+window.clearAllMatterColFilters = function () {
+  state.matterColFilters = {};
+  renderApp();
+};
+
+window.applyColPreset = function (presetId) {
+  state.colPresetId = presetId;
+  if (presetId === "core") {
+    state.visibleCols = { ...CORE_COL_PRESET };
+  } else if (presetId === "all") {
+    state.visibleCols = { ...ALL_25_COL_PRESET };
+  } else {
+    const found = state.savedColPresets.find((p) => p.id === presetId);
+    if (found) state.visibleCols = { ...CORE_COL_PRESET, ...found.cols };
+  }
+  state.colPickerOpen = false;
   renderApp();
 };
 
@@ -1583,13 +2222,985 @@ window.toggleColPicker = function () {
 };
 
 window.toggleMatterCol = function (key) {
+  state.colPresetId = "custom";
   state.visibleCols[key] = !state.visibleCols[key];
   patchMattersWorkspace();
+};
+
+window.saveCurrentColPreset = function () {
+  const input = document.getElementById("col-preset-name-input");
+  const name = input?.value.trim().slice(0, 20) || "";
+  if (!name) {
+    showToast("저장할 열 조합 이름을 입력해 주세요.");
+    return;
+  }
+  const preset = {
+    id: `preset_${Date.now()}`,
+    name,
+    cols: { ...state.visibleCols },
+  };
+  state.savedColPresets.push(preset);
+  persistSavedColPresets(state.savedColPresets);
+  state.colPresetId = preset.id;
+  state.colPickerOpen = false;
+  showToast(`✓ "${name}" 열 조합이 버튼으로 저장되었습니다.`);
+  renderApp();
+};
+
+window.deleteSavedColPreset = function (id) {
+  state.savedColPresets = state.savedColPresets.filter((p) => p.id !== id);
+  persistSavedColPresets(state.savedColPresets);
+  if (state.colPresetId === id) {
+    window.applyColPreset("core");
+    return;
+  }
+  renderApp();
+};
+
+window.handleExcelCellKey = function (e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    e.target.blur();
+  } else if (e.key === "Escape") {
+    e.target.blur();
+  }
+};
+
+function updateMatterFields(matterId, updates) {
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  Object.assign(m, updates);
+  appendAudit("MATTER_UPDATE", `${m.caseNo || m.title}`);
+  showToast(`✓ ${m.caseNo || m.title} 변경 사항 저장됨`);
+}
+
+function upsertMatterParty(m, role, name, position) {
+  const cleanName = String(name || "").trim();
+  const cleanPos = String(position || "").trim();
+  const idx = m.parties.findIndex((p) => p.role === role);
+  if (cleanName) {
+    if (idx >= 0) {
+      m.parties[idx].name = cleanName;
+      if (role === "의뢰인" && cleanPos) m.parties[idx].position = cleanPos;
+    } else {
+      m.parties.push({ name: cleanName, role, position: cleanPos || (role === "상대방" ? "피고" : "원고") });
+    }
+  } else if (idx >= 0 && role === "상대방") {
+    m.parties.splice(idx, 1);
+  }
+}
+
+function applyMatterPairChange(m, group, partA, partB) {
+  if (group === "caseNo") {
+    if (partA) {
+      const parsed = parseCaseNumber(partA);
+      m.caseNo = parsed?.caseNoNormalized || partA;
+      if (parsed?.courtName) m.courtName = parsed.courtName;
+    }
+    if (partB) m.title = partB;
+  } else if (group === "client") {
+    upsertMatterParty(m, "의뢰인", partA, partB);
+    m.clientPosition = partB;
+  } else if (group === "court") {
+    m.courtName = partA;
+    m.courtDepartment = partB;
+  } else if (group === "hearing") {
+    if (!m.hearings[0] && (partA || partB)) {
+      m.hearings.push({
+        id: `h_${Date.now()}`,
+        hearingType: partA || "기일",
+        scheduledAt: `${partB || "2026-12-20"}T10:00:00+09:00`,
+        courtroom: "법정 미정",
+        source: "직접 입력",
+        changeState: "confirmed",
+      });
+    } else if (m.hearings[0]) {
+      if (partA) m.hearings[0].hearingType = partA;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(partB)) {
+        m.hearings[0].scheduledAt = `${partB}T10:00:00+09:00`;
+      }
+    }
+  } else if (group === "lawyers") {
+    m.retainingLawyer = partA;
+    m.handlingLawyer = partB;
+  } else if (group === "spare") {
+    m.spare1 = partA;
+    m.spare2 = partB;
+  }
+  appendAudit("MATTER_UPDATE", `${m.caseNo} (${group})`);
+  showToast(`✓ ${m.caseNo} 수정 반영됨`);
+}
+
+window.commitMatterSplitPair = function (inputEl, matterId, group) {
+  const m = state.matters.find((x) => x.id === matterId);
+  const wrap = inputEl.closest("[data-excel-pair]");
+  if (!m || !wrap) return;
+  const aEl = wrap.querySelector('[data-slot="a"]');
+  const bEl = wrap.querySelector('[data-slot="b"]');
+  let valA = aEl?.value.trim() || "";
+  let valB = bEl?.value.trim() || "";
+  if (inputEl.getAttribute("data-slot") === "a" && hasMultiDelimiter(valA)) {
+    const [p1, p2] = splitDelimitedInput(valA, 2);
+    valA = p1;
+    valB = p2 || valB;
+    if (aEl) aEl.value = valA;
+    if (bEl && p2) bEl.value = valB;
+  }
+  applyMatterPairChange(m, group, valA, valB);
+};
+
+window.commitMatterDelimitedCell = function (inputEl, matterId, group) {
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  const [p1, p2] = splitDelimitedInput(inputEl.value, 2);
+  applyMatterPairChange(m, group, p1, p2);
+};
+
+window.commitMatterSingleCell = function (inputEl, matterId, field) {
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  const val = inputEl.value.trim();
+  if (field === "opponent") {
+    upsertMatterParty(m, "상대방", val, "피고");
+    appendAudit("MATTER_UPDATE", `${m.caseNo} (상대방)`);
+    showToast(`✓ ${m.caseNo} 상대방 수정 반영됨`);
+    return;
+  }
+  updateMatterFields(matterId, { [field]: val });
+};
+
+window.commitMatterElec = function (matterId, checked) {
+  updateMatterFields(matterId, { isElectronic: Boolean(checked) });
+};
+
+window.addInlineMatterRow = function () {
+  let rawCase = document.getElementById("nm-case")?.value.trim() || "";
+  let titleVal = document.getElementById("nm-title")?.value.trim() || "";
+  if (hasMultiDelimiter(rawCase) && !titleVal) {
+    const [p1, p2] = splitDelimitedInput(rawCase, 2);
+    rawCase = p1;
+    titleVal = p2;
+  }
+  const [cName, cPos] = splitDelimitedInput(document.getElementById("nm-client")?.value || "", 2);
+  if (!cName && !rawCase && !titleVal) {
+    showToast("사건번호·사건명 또는 의뢰인을 입력해 주세요.");
+    return;
+  }
+  const parsed = parseCaseNumber(rawCase);
+  const [cCourt, cDept] = splitDelimitedInput(document.getElementById("nm-court")?.value || "", 2);
+  const [retL, handL] = splitDelimitedInput(document.getElementById("nm-lawyers")?.value || "", 2);
+  const oppVal = document.getElementById("nm-opp")?.value.trim() || "";
+  const subCat = document.getElementById("nm-subcat")?.value || "민사";
+  const isElec = document.getElementById("nm-elec")?.checked ?? true;
+  const mgmtNo = document.getElementById("nm-mgmt")?.value.trim() || "";
+  const retainedOn = document.getElementById("nm-retained")?.value || new Date().toISOString().slice(0, 10);
+
+  const newId = `m_${Date.now()}`;
+  const caseNo = parsed?.caseNoNormalized || rawCase || `2026가단${Math.floor(10000 + Math.random() * 89999)}`;
+  state.matters.unshift({
+    id: newId,
+    externalKey: `J${Date.now().toString().slice(-12)}`,
+    caseNo,
+    courtName: cCourt || parsed?.courtName || "서울중앙지방법원",
+    courtDepartment: cDept,
+    title: titleVal || `${cName || "의뢰인"} · ${caseNo}`,
+    subCategory: subCat,
+    isElectronic: isElec,
+    status: "active",
+    leadLawyerId: state.activePersonaId === "u1" ? "u2" : state.activePersonaId,
+    clientPosition: cPos || "원고",
+    retainingLawyer: retL || "김정의",
+    handlingLawyer: handL || "이소속",
+    assistantStaff: "박송무",
+    assignedDepartment: "송무팀",
+    registeredAt: new Date().toISOString().slice(0, 10),
+    registeredByName: getActivePersona().name,
+    retainedOn,
+    managementNo: mgmtNo,
+    relatedCaseNo: "",
+    resultNote: "",
+    spare1: "",
+    spare2: "",
+    parties: [
+      ...(cName ? [{ name: cName, role: "의뢰인", position: cPos || "원고" }] : []),
+      ...(oppVal ? [{ name: oppVal, role: "상대방", position: "피고" }] : []),
+    ],
+    hearings: [],
+    syncLogs: [],
+  });
+  state.showNewMatterRow = false;
+  appendAudit("MATTER_CREATE", `${caseNo} (엑셀 행 추가)`);
+  showToast(`✓ ${caseNo} 사건이 행 추가되었습니다.`);
+  renderApp();
+};
+
+window.askDeleteMatter = function (id) {
+  state.matterConfirmDeleteId = id;
+  patchMattersWorkspace();
+};
+
+window.cancelDeleteMatter = function () {
+  state.matterConfirmDeleteId = null;
+  patchMattersWorkspace();
+};
+
+window.confirmDeleteMatter = function (id) {
+  const idx = state.matters.findIndex((m) => m.id === id);
+  if (idx < 0) return;
+  const [removed] = state.matters.splice(idx, 1);
+  state.matterConfirmDeleteId = null;
+  if (state.detailModal?.kind === "matter" && state.detailModal.id === id) {
+    closeDetailModal();
+  }
+  appendAudit("MATTER_DELETE", `${removed.caseNo || removed.title}`);
+  showToast(`✓ ${removed.caseNo || removed.title} 사건이 삭제되었습니다.`);
+  renderApp();
 };
 
 window.setClientQuery = function (val) {
   state.clientQuery = val;
   renderApp();
+};
+
+window.setClientEditMode = function (on) {
+  closeColFilterPopover();
+  state.clientEditMode = on;
+  if (!on) state.showNewClientRow = false;
+  state.clientConfirmDeleteId = null;
+  renderApp();
+};
+
+window.setClientInputMode = function (mode) {
+  state.clientInputMode = mode;
+  renderApp();
+};
+
+window.toggleNewClientRow = function () {
+  state.showNewClientRow = !state.showNewClientRow;
+  renderApp();
+};
+
+window.clearAllClientColFilters = function () {
+  state.clientColFilters = {};
+  renderApp();
+};
+
+window.commitClientField = function (clientId, field, rawVal) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return;
+  const val = String(rawVal || "").trim();
+  if ((field === "phone" || field === "idNumber") && val.includes("*")) return;
+  if (field === "name" && !val) return;
+  if (field === "phone") {
+    if (!val) return;
+    c.phone = val;
+    c.phoneMasked = maskPhone(val);
+  } else if (field === "idNumber") {
+    if (!val) return;
+    c.idNumber = val;
+    c.idMasked = maskIdNumber(val);
+  } else {
+    c[field] = val;
+  }
+  appendAudit("CLIENT_UPDATE", `${c.name} (${field})`);
+  showToast(`✓ ${c.name} 고객 정보 수정됨`);
+};
+
+window.commitClientDelimitedName = function (inputEl, clientId) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return;
+  const [p1, p2] = splitDelimitedInput(inputEl.value, 2);
+  if (p1 === "법인" || p1 === "corp") {
+    c.type = "corp";
+    if (p2) c.name = p2;
+  } else if (p1 === "개인" || p1 === "person") {
+    c.type = "person";
+    if (p2) c.name = p2;
+  } else if (p1) {
+    c.name = p1;
+  }
+  appendAudit("CLIENT_UPDATE", `${c.name}`);
+  showToast(`✓ ${c.name} 유형/성명 수정됨`);
+};
+
+window.commitClientDelimitedPii = function (inputEl, clientId) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return;
+  const [ph, idn] = splitDelimitedInput(inputEl.value, 2);
+  if (ph && !ph.includes("*")) {
+    c.phone = ph;
+    c.phoneMasked = maskPhone(ph);
+  }
+  if (idn && !idn.includes("*")) {
+    c.idNumber = idn;
+    c.idMasked = maskIdNumber(idn);
+  }
+  appendAudit("CLIENT_UPDATE", `${c.name} (PII 갱신)`);
+  showToast(`✓ ${c.name} 연락처/식별번호 암호화 갱신됨`);
+};
+
+window.addInlineClientRow = function () {
+  const rawName = document.getElementById("nc-name")?.value.trim() || "";
+  let cType = document.getElementById("nc-type")?.value || "person";
+  let cName = rawName;
+  if (state.clientInputMode === "delimited" || hasMultiDelimiter(rawName)) {
+    const [p1, p2] = splitDelimitedInput(rawName, 2);
+    if (p1 === "법인" || p1 === "corp") {
+      cType = "corp";
+      cName = p2 || rawName;
+    } else if (p1 === "개인" || p1 === "person") {
+      cType = "person";
+      cName = p2 || rawName;
+    } else {
+      cName = p1;
+    }
+  }
+  if (!cName) {
+    showToast("성명 또는 법인명을 입력해 주세요.");
+    return;
+  }
+  let phone = document.getElementById("nc-phone")?.value.trim() || "";
+  let idNumber = document.getElementById("nc-id")?.value.trim() || "";
+  if (hasMultiDelimiter(phone) && !idNumber) {
+    const [ph, idn] = splitDelimitedInput(phone, 2);
+    phone = ph;
+    idNumber = idn;
+  }
+  const memo = document.getElementById("nc-memo")?.value.trim() || "";
+  state.clients.unshift({
+    id: `c_${Date.now()}`,
+    type: cType,
+    name: cName,
+    phone: phone || "010-0000-0000",
+    phoneMasked: maskPhone(phone || "010-0000-0000"),
+    idNumber: idNumber || "900101-1000000",
+    idMasked: maskIdNumber(idNumber || "900101-1000000"),
+    memo,
+  });
+  state.showNewClientRow = false;
+  appendAudit("CLIENT_CREATE", `${cName}`);
+  showToast(`✓ ${cName} 고객이 추가되었습니다.`);
+  renderApp();
+};
+
+window.askDeleteClient = function (id) {
+  state.clientConfirmDeleteId = id;
+  renderApp();
+};
+
+window.cancelDeleteClient = function () {
+  state.clientConfirmDeleteId = null;
+  renderApp();
+};
+
+window.confirmDeleteClient = function (id) {
+  const idx = state.clients.findIndex((c) => c.id === id);
+  if (idx < 0) return;
+  const [removed] = state.clients.splice(idx, 1);
+  state.clientConfirmDeleteId = null;
+  if (state.detailModal?.kind === "client" && state.detailModal.id === id) {
+    closeDetailModal();
+  }
+  appendAudit("CLIENT_DELETE", `${removed.name}`);
+  showToast(`✓ ${removed.name} 고객 정보가 삭제되었습니다.`);
+  renderApp();
+};
+
+window.openClientIntakeModal = function () {
+  const modal = document.getElementById("client-intake-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  setTimeout(() => document.getElementById("ci-name")?.focus(), 20);
+};
+
+function closeClientIntakeModal() {
+  const modal = document.getElementById("client-intake-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+// ==========================================
+// Column Header Click Filter Popover (Excel Style)
+// ==========================================
+function closeColFilterPopover() {
+  state.openColFilter = null;
+  const pop = document.getElementById("col-filter-popover");
+  if (pop) pop.classList.add("hidden");
+}
+
+function getColOptionsAndMeta(tableKind, colKey) {
+  const isMatters = tableKind === "matters";
+  const items = isMatters ? getVisibleMatters() : state.clients;
+  const counts = new Map();
+  for (const item of items) {
+    const val = isMatters
+      ? getMatterColFilterValue(item, colKey)
+      : getClientColFilterValue(item, colKey);
+    counts.set(val, (counts.get(val) ?? 0) + 1);
+  }
+  const options = [...counts.entries()]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => a.value.localeCompare(b.value, "ko"));
+  const colDef = (isMatters ? MATTER_COLUMNS : CLIENT_COLUMNS).find((c) => c.key === colKey);
+  const filtersMap = isMatters ? state.matterColFilters : state.clientColFilters;
+  const sortState = isMatters ? state.matterColSort : state.clientColSort;
+  return { options, label: colDef?.label || colKey, filtersMap, sortState };
+}
+
+function renderColFilterPopover() {
+  const pop = document.getElementById("col-filter-popover");
+  if (!pop || !state.openColFilter) return;
+  const { tableKind, colKey, search, draftSet } = state.openColFilter;
+  const { options, label, sortState } = getColOptionsAndMeta(tableKind, colKey);
+  const q = String(search || "").trim().toLowerCase();
+  const visibleOpts = q
+    ? options.filter((o) => o.value.toLowerCase().includes(q))
+    : options;
+
+  pop.innerHTML = `
+    <div class="mb-2 flex items-center justify-between">
+      <span class="font-semibold text-white">${escapeHtml(label)} 필터</span>
+      <button type="button" onclick="closeColFilterPopover()" class="text-slate-400 hover:text-white">✕</button>
+    </div>
+    <div class="mb-2.5 grid grid-cols-2 gap-1.5">
+      <button type="button" onclick="applyColSort('${tableKind}', '${colKey}', 'asc')" class="rounded-lg border px-2 py-1 text-[11px] ${
+        sortState?.key === colKey && sortState.dir === "asc"
+          ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+          : "border-slate-700 text-slate-300 hover:bg-slate-800"
+      }">▲ 오름차순</button>
+      <button type="button" onclick="applyColSort('${tableKind}', '${colKey}', 'desc')" class="rounded-lg border px-2 py-1 text-[11px] ${
+        sortState?.key === colKey && sortState.dir === "desc"
+          ? "border-emerald-500 bg-emerald-500/20 text-emerald-300"
+          : "border-slate-700 text-slate-300 hover:bg-slate-800"
+      }">▼ 내림차순</button>
+    </div>
+    <input
+      type="text"
+      id="col-filter-search-input"
+      value="${escapeHtml(search || "")}"
+      oninput="updateColFilterSearch(this.value)"
+      placeholder="항목 검색..."
+      class="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-500"
+    />
+    <div class="mb-1.5 flex items-center justify-between text-[11px]">
+      <button type="button" onclick="selectAllColFilterOpts(true)" class="text-emerald-400 hover:underline">전체 선택</button>
+      <button type="button" onclick="selectAllColFilterOpts(false)" class="text-slate-400 hover:underline">전체 해제</button>
+    </div>
+    <div class="custom-scroll max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-800 p-1.5">
+      ${
+        visibleOpts.length === 0
+          ? '<p class="py-3 text-center text-[11px] text-slate-500">항목 없음</p>'
+          : visibleOpts
+              .map(
+                (opt) => `
+              <label class="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-slate-800">
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <input type="checkbox" ${draftSet.has(opt.value) ? "checked" : ""} onchange="toggleColFilterOpt(this.getAttribute('data-val'), this.checked)" data-val="${escapeHtml(opt.value)}" class="h-3.5 w-3.5 accent-emerald-500" />
+                  <span class="truncate text-[11px] text-slate-200">${escapeHtml(opt.value)}</span>
+                </span>
+                <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${opt.count}</span>
+              </label>
+            `
+              )
+              .join("")
+      }
+    </div>
+    <div class="mt-2.5 flex items-center justify-between">
+      <button type="button" onclick="resetSingleColFilter('${tableKind}', '${colKey}')" class="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">초기화</button>
+      <button type="button" onclick="applyColFilterDraft('${tableKind}', '${colKey}')" class="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">✓ 적용</button>
+    </div>
+  `;
+}
+
+window.openColFilterPopover = function (event, tableKind, colKey) {
+  event.stopPropagation();
+  const btn = event.currentTarget;
+  const { options, filtersMap } = getColOptionsAndMeta(tableKind, colKey);
+  const existing = filtersMap[colKey];
+  state.openColFilter = {
+    tableKind,
+    colKey,
+    search: "",
+    draftSet: new Set(Array.isArray(existing) ? existing : options.map((o) => o.value)),
+  };
+  const pop = document.getElementById("col-filter-popover");
+  if (!pop) return;
+  const rect = btn.getBoundingClientRect();
+  const popW = 256;
+  const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left));
+  const top = Math.min(window.innerHeight - 330, rect.bottom + 4);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+  pop.classList.remove("hidden");
+  renderColFilterPopover();
+};
+
+window.closeColFilterPopover = closeColFilterPopover;
+
+window.updateColFilterSearch = function (val) {
+  if (!state.openColFilter) return;
+  state.openColFilter.search = val;
+  renderColFilterPopover();
+  const inp = document.getElementById("col-filter-search-input");
+  if (inp) {
+    inp.focus();
+    inp.setSelectionRange(val.length, val.length);
+  }
+};
+
+window.selectAllColFilterOpts = function (all) {
+  if (!state.openColFilter) return;
+  const { options } = getColOptionsAndMeta(
+    state.openColFilter.tableKind,
+    state.openColFilter.colKey
+  );
+  state.openColFilter.draftSet = all
+    ? new Set(options.map((o) => o.value))
+    : new Set();
+  renderColFilterPopover();
+};
+
+window.toggleColFilterOpt = function (val, checked) {
+  if (!state.openColFilter) return;
+  if (checked) state.openColFilter.draftSet.add(val);
+  else state.openColFilter.draftSet.delete(val);
+};
+
+window.applyColSort = function (tableKind, colKey, dir) {
+  if (tableKind === "matters") {
+    state.matterColSort = { key: colKey, dir };
+    closeColFilterPopover();
+    patchMattersWorkspace();
+  } else {
+    state.clientColSort = { key: colKey, dir };
+    closeColFilterPopover();
+    renderApp();
+  }
+};
+
+window.applyColFilterDraft = function (tableKind, colKey) {
+  if (!state.openColFilter) return;
+  const { options } = getColOptionsAndMeta(tableKind, colKey);
+  const selected = [...state.openColFilter.draftSet];
+  const val = selected.length === options.length ? undefined : selected;
+  if (tableKind === "matters") {
+    state.matterColFilters[colKey] = val;
+    closeColFilterPopover();
+    renderApp();
+  } else {
+    state.clientColFilters[colKey] = val;
+    closeColFilterPopover();
+    renderApp();
+  }
+};
+
+window.resetSingleColFilter = function (tableKind, colKey) {
+  if (tableKind === "matters") {
+    delete state.matterColFilters[colKey];
+    if (state.matterColSort?.key === colKey) state.matterColSort = null;
+  } else {
+    delete state.clientColFilters[colKey];
+    if (state.clientColSort?.key === colKey) state.clientColSort = null;
+  }
+  closeColFilterPopover();
+  renderApp();
+};
+
+// ==========================================
+// Centered Detail Modal (Matters & Clients)
+// ==========================================
+window.openDetailModal = function (kind, id) {
+  closeColFilterPopover();
+  state.detailModal = {
+    kind,
+    id,
+    editing: false,
+    confirmDelete: false,
+    showAddHearing: false,
+  };
+  if (kind === "matter") state.selectedMatterId = id;
+  renderDetailModal();
+  const modal = document.getElementById("detail-modal");
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+};
+
+function closeDetailModal() {
+  state.detailModal = null;
+  const modal = document.getElementById("detail-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+window.closeDetailModal = closeDetailModal;
+
+function renderDetailModal() {
+  const card = document.getElementById("detail-modal-card");
+  if (!card || !state.detailModal) return;
+
+  if (state.detailModal.kind === "matter") {
+    const filtered = getFilteredMatters();
+    const idx = filtered.findIndex((x) => x.id === state.detailModal.id);
+    const m = state.matters.find((x) => x.id === state.detailModal.id);
+    if (!m) {
+      closeDetailModal();
+      return;
+    }
+    const clientP = m.parties.find((p) => p.role === "의뢰인");
+    const oppP = m.parties.filter((p) => p.role === "상대방");
+    const hasPrev = idx > 0;
+    const hasNext = idx >= 0 && idx < filtered.length - 1;
+
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(m.caseNo)}</span>
+            ${m.isElectronic ? '<span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>
+          </div>
+          <h2 class="mt-1 truncate text-base font-semibold text-white">${escapeHtml(m.title)}</h2>
+          <p class="text-xs text-slate-400">${escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "계속기관 미지정")}</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button type="button" ${!hasPrev ? "disabled" : ""} onclick="navigateMatterModal(-1)" title="이전 행 (↑)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↑</button>
+          <button type="button" ${!hasNext ? "disabled" : ""} onclick="navigateMatterModal(1)" title="다음 행 (↓)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↓</button>
+          <button type="button" onclick="closeDetailModal()" title="닫기 (ESC)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+        </div>
+      </div>
+
+      <div class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
+        ${
+          state.detailModal.editing
+            ? `
+          <form id="modal-edit-matter-form" onsubmit="saveMatterModalEdit(event, '${m.id}')" class="space-y-4">
+            <div class="grid gap-3 sm:grid-cols-3 text-xs">
+              <div><label class="mb-1 block text-slate-400">사건번호</label><input id="mm-caseno" value="${escapeHtml(m.caseNo)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">사건명 *</label><input id="mm-title" required value="${escapeHtml(m.title)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">소분류 / 전자</label><div class="flex gap-2"><select id="mm-subcat" class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-white">${["민사","상사","형사","가사","행정","기타"].map((s)=>`<option value="${s}" ${m.subCategory===s?"selected":""}>${s}</option>`).join("")}</select><label class="flex items-center gap-1 text-slate-200"><input id="mm-elec" type="checkbox" ${m.isElectronic?"checked":""} /> ELEC</label></div></div>
+              <div><label class="mb-1 block text-slate-400">의뢰인</label><input id="mm-client" value="${escapeHtml(clientP?.name || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">의)지위</label><input id="mm-cpos" value="${escapeHtml(clientP?.position || m.clientPosition || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">상대방</label><input id="mm-opp" value="${escapeHtml(oppP.map((p)=>p.name).join(", "))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">계속기관</label><input id="mm-court" value="${escapeHtml(m.courtName || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">계속부서</label><input id="mm-dept" value="${escapeHtml(m.courtDepartment || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">관리번호</label><input id="mm-mgmt" value="${escapeHtml(m.managementNo || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">수임</label><input id="mm-ret" value="${escapeHtml(m.retainingLawyer || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">수행</label><input id="mm-hand" value="${escapeHtml(m.handlingLawyer || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">보조</label><input id="mm-asst" value="${escapeHtml(m.assistantStaff || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">담당부서</label><input id="mm-adep" value="${escapeHtml(m.assignedDepartment || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">수임일</label><input id="mm-ro" type="date" value="${escapeHtml(m.retainedOn || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">관련사건</label><input id="mm-rel" value="${escapeHtml(m.relatedCaseNo || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">특이[결과]</label><input id="mm-res" value="${escapeHtml(m.resultNote || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">Spare1</label><input id="mm-s1" value="${escapeHtml(m.spare1 || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">Spare2</label><input id="mm-s2" value="${escapeHtml(m.spare2 || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+          </form>`
+            : `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+              ${m.parties.map((p) => `<span class="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-200">${escapeHtml(p.position || p.role)}: <strong>${escapeHtml(p.name)}</strong></span>`).join("")}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="toggleModalAddHearing()" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500">+ 기일 직접 추가</button>
+              <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">↻ 지금 법원 동기화</button>
+              <button type="button" onclick="openMatter('${m.id}')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500">전체 페이지 →</button>
+            </div>
+          </div>
+
+          ${
+            state.detailModal.showAddHearing
+              ? `<form onsubmit="addModalHearing(event, '${m.id}')" class="grid gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:grid-cols-5">
+                  <input id="mh-type" required placeholder="기일명" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
+                  <input id="mh-date" required type="date" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
+                  <input id="mh-time" type="time" value="10:00" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
+                  <input id="mh-room" placeholder="법정/장소" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
+                  <button type="submit" class="rounded bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">추가</button>
+                </form>`
+              : ""
+          }
+
+          <div class="space-y-2">
+            <h3 class="text-xs font-semibold text-slate-300">기일 히스토리 (${m.hearings.length})</h3>
+            ${
+              m.hearings.length === 0
+                ? '<p class="rounded-xl bg-slate-950/60 px-3 py-3 text-xs text-slate-500">등록된 기일이 없습니다.</p>'
+                : m.hearings
+                    .map(
+                      (h) => `
+                  <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2.5 text-xs ${h.changeState !== "confirmed" ? "border-l-4 border-l-amber-500" : ""}">
+                    <div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-semibold text-white">${escapeHtml(h.hearingType)}</span>
+                        <span class="rounded px-1.5 py-0.5 text-[10px] ${h.changeState === "confirmed" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/20 text-amber-300"}">${h.changeState === "confirmed" ? "확인완료" : h.changeState === "updated" ? "변경됨" : "신규"}</span>
+                      </div>
+                      <p class="mt-0.5 tabular-nums text-slate-400">${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtroom || "장소 미정")}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      ${h.changeState !== "confirmed" ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500">Ack</button>` : ""}
+                      <button type="button" onclick="deleteModalHearing('${m.id}', '${h.id}')" class="rounded border border-rose-500/30 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>
+                    </div>
+                  </div>`
+                    )
+                    .join("")
+            }
+          </div>
+
+          <dl class="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs sm:grid-cols-3">
+            <div><dt class="text-[11px] text-slate-500">수임 / 수행 / 보조</dt><dd class="text-slate-200">${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")} / ${escapeHtml(m.assistantStaff || "-")}</dd></div>
+            <div><dt class="text-[11px] text-slate-500">담당부서 / 수임일</dt><dd class="tabular-nums text-slate-200">${escapeHtml(m.assignedDepartment || "-")} / ${escapeHtml(m.retainedOn || "-")}</dd></div>
+            <div><dt class="text-[11px] text-slate-500">키값 / 관리번호</dt><dd class="font-mono tabular-nums text-slate-200">${escapeHtml(m.externalKey || "-")} / ${escapeHtml(m.managementNo || "-")}</dd></div>
+            <div><dt class="text-[11px] text-slate-500">등록일 / 등록인</dt><dd class="tabular-nums text-slate-200">${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}</dd></div>
+            <div><dt class="text-[11px] text-slate-500">관련사건</dt><dd class="font-mono text-slate-200">${escapeHtml(m.relatedCaseNo || "-")}</dd></div>
+            <div><dt class="text-[11px] text-slate-500">특이[결과]</dt><dd class="text-slate-200">${escapeHtml(m.resultNote || "-")}</dd></div>
+            <div class="col-span-2 sm:col-span-3"><dt class="text-[11px] text-slate-500">Spare1 / Spare2</dt><dd class="text-slate-300">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd></div>
+          </dl>`
+        }
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+        <div>
+          ${
+            state.detailModal.confirmDelete
+              ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteMatter('${m.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">확인 삭제</button><button type="button" onclick="setDetailConfirmDelete(false)" class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300">취소</button></div>`
+              : `<button type="button" onclick="setDetailConfirmDelete(true)" class="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15">사건 삭제</button>`
+          }
+        </div>
+        <div class="flex gap-2">
+          ${
+            state.detailModal.editing
+              ? `<button type="button" onclick="setDetailEditing(false)" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">취소</button>
+                 <button type="submit" form="modal-edit-matter-form" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">변경 저장</button>`
+              : `<button type="button" onclick="setDetailEditing(true)" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">✎ 사건 수정</button>`
+          }
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Client Detail Modal
+  const c = state.clients.find((x) => x.id === state.detailModal.id);
+  if (!c) {
+    closeDetailModal();
+    return;
+  }
+  const isRevealed = Boolean(state.revealedClients[c.id]);
+  const linked = state.matters.filter((m) =>
+    m.parties.some((p) => p.name === c.name)
+  );
+
+  card.innerHTML = `
+    <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>
+          <h2 class="text-base font-semibold text-white">${escapeHtml(c.name)}</h2>
+        </div>
+        <p class="mt-0.5 text-xs text-slate-400">원문 열람·수정 시 감사로그가 즉시 기록됩니다.</p>
+      </div>
+      <button type="button" onclick="closeDetailModal()" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+    </div>
+
+    <div class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
+      ${
+        state.detailModal.editing
+          ? `
+        <form id="modal-edit-client-form" onsubmit="saveClientModalEdit(event, '${c.id}')" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="mb-1 block text-slate-400">구분</label><select id="mc-type" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"><option value="person" ${c.type==="person"?"selected":""}>개인</option><option value="corp" ${c.type==="corp"?"selected":""}>법인</option></select></div>
+            <div><label class="mb-1 block text-slate-400">성명/법인명 *</label><input id="mc-name" required value="${escapeHtml(c.name)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="mb-1 block text-slate-400">연락처 (변경 시 입력)</label><input id="mc-phone" placeholder="${escapeHtml(c.phoneMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+            <div><label class="mb-1 block text-slate-400">식별번호 (변경 시 입력)</label><input id="mc-id" placeholder="${escapeHtml(c.idMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+          </div>
+          <div><label class="mb-1 block text-slate-400">메모</label><textarea id="mc-memo" rows="3" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">${escapeHtml(c.memo || "")}</textarea></div>
+        </form>`
+          : `
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs">
+          <div class="space-y-1">
+            <p class="text-slate-400">연락처: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.phone) : escapeHtml(c.phoneMasked)}</strong></p>
+            <p class="text-slate-400">주민/사업자번호: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.idNumber) : escapeHtml(c.idMasked)}</strong></p>
+          </div>
+          <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
+            ${isRevealed ? "다시 가리기" : "👁 원문 보기 (로그기록)"}
+          </button>
+        </div>
+        <div>
+          <p class="mb-1 text-xs font-semibold text-slate-300">메모</p>
+          <p class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-xs text-slate-300">${escapeHtml(c.memo || "등록된 메모가 없습니다.")}</p>
+        </div>
+        <div>
+          <p class="mb-2 text-xs font-semibold text-slate-300">연결된 사건 (${linked.length}건)</p>
+          <div class="space-y-1.5">
+            ${
+              linked.length === 0
+                ? '<p class="text-xs text-slate-500">연결된 사건이 없습니다.</p>'
+                : linked
+                    .map(
+                      (lm) => `
+                  <button type="button" onclick="openDetailModal('matter', '${lm.id}')" class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left text-xs hover:border-emerald-500/50">
+                    <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)}</span>
+                    <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(lm.clientPosition || "의뢰인")}</span>
+                  </button>`
+                    )
+                    .join("")
+            }
+          </div>
+        </div>`
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+      <div>
+        ${
+          state.detailModal.confirmDelete
+            ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">확인 삭제</button><button type="button" onclick="setDetailConfirmDelete(false)" class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300">취소</button></div>`
+            : `<button type="button" onclick="setDetailConfirmDelete(true)" class="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15">고객 삭제</button>`
+        }
+      </div>
+      <div class="flex gap-2">
+        ${
+          state.detailModal.editing
+            ? `<button type="button" onclick="setDetailEditing(false)" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">취소</button>
+               <button type="submit" form="modal-edit-client-form" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">암호화 저장</button>`
+            : `<button type="button" onclick="setDetailEditing(true)" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">✎ 정보 수정</button>`
+        }
+      </div>
+    </div>
+  `;
+}
+
+window.navigateMatterModal = function (delta) {
+  const filtered = getFilteredMatters();
+  const idx = filtered.findIndex((m) => m.id === state.detailModal?.id);
+  const next = filtered[idx + delta];
+  if (next) {
+    state.detailModal.id = next.id;
+    state.detailModal.editing = false;
+    state.detailModal.confirmDelete = false;
+    state.selectedMatterId = next.id;
+    renderDetailModal();
+  }
+};
+
+window.setDetailEditing = function (on) {
+  if (!state.detailModal) return;
+  state.detailModal.editing = on;
+  renderDetailModal();
+};
+
+window.setDetailConfirmDelete = function (on) {
+  if (!state.detailModal) return;
+  state.detailModal.confirmDelete = on;
+  renderDetailModal();
+};
+
+window.toggleModalAddHearing = function () {
+  if (!state.detailModal) return;
+  state.detailModal.showAddHearing = !state.detailModal.showAddHearing;
+  renderDetailModal();
+};
+
+window.addModalHearing = function (e, matterId) {
+  e.preventDefault();
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  const hType = document.getElementById("mh-type")?.value.trim();
+  const hDate = document.getElementById("mh-date")?.value;
+  const hTime = document.getElementById("mh-time")?.value || "10:00";
+  const hRoom = document.getElementById("mh-room")?.value.trim() || "법정 미정";
+  if (!hType || !hDate) return;
+  m.hearings.push({
+    id: `h_man_${Date.now()}`,
+    hearingType: hType,
+    scheduledAt: `${hDate}T${hTime}:00+09:00`,
+    courtroom: hRoom,
+    source: "직접 입력",
+    changeState: "confirmed",
+  });
+  state.detailModal.showAddHearing = false;
+  appendAudit("HEARING_CREATE", `${m.caseNo} ${hType}`);
+  showToast("✓ 기일이 추가되었습니다.");
+  renderDetailModal();
+  if (state.activeTab === "matters") patchMattersWorkspace();
+};
+
+window.deleteModalHearing = function (matterId, hearingId) {
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  m.hearings = m.hearings.filter((h) => h.id !== hearingId);
+  appendAudit("HEARING_DELETE", `${m.caseNo}`);
+  showToast("✓ 기일이 삭제되었습니다.");
+  renderDetailModal();
+  if (state.activeTab === "matters") patchMattersWorkspace();
+};
+
+window.saveMatterModalEdit = function (e, matterId) {
+  e.preventDefault();
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  const rawCase = document.getElementById("mm-caseno")?.value.trim();
+  if (rawCase) {
+    const parsed = parseCaseNumber(rawCase);
+    m.caseNo = parsed?.caseNoNormalized || rawCase;
+  }
+  m.title = document.getElementById("mm-title")?.value.trim() || m.title;
+  m.subCategory = document.getElementById("mm-subcat")?.value || m.subCategory;
+  m.isElectronic = Boolean(document.getElementById("mm-elec")?.checked);
+  const cName = document.getElementById("mm-client")?.value.trim() || "";
+  const cPos = document.getElementById("mm-cpos")?.value.trim() || "";
+  upsertMatterParty(m, "의뢰인", cName, cPos);
+  m.clientPosition = cPos;
+  upsertMatterParty(m, "상대방", document.getElementById("mm-opp")?.value.trim() || "", "피고");
+  m.courtName = document.getElementById("mm-court")?.value.trim() || "";
+  m.courtDepartment = document.getElementById("mm-dept")?.value.trim() || "";
+  m.managementNo = document.getElementById("mm-mgmt")?.value.trim() || "";
+  m.retainingLawyer = document.getElementById("mm-ret")?.value.trim() || "";
+  m.handlingLawyer = document.getElementById("mm-hand")?.value.trim() || "";
+  m.assistantStaff = document.getElementById("mm-asst")?.value.trim() || "";
+  m.assignedDepartment = document.getElementById("mm-adep")?.value.trim() || "";
+  m.retainedOn = document.getElementById("mm-ro")?.value || "";
+  m.relatedCaseNo = document.getElementById("mm-rel")?.value.trim() || "";
+  m.resultNote = document.getElementById("mm-res")?.value.trim() || "";
+  m.spare1 = document.getElementById("mm-s1")?.value.trim() || "";
+  m.spare2 = document.getElementById("mm-s2")?.value.trim() || "";
+
+  state.detailModal.editing = false;
+  appendAudit("MATTER_UPDATE", `${m.caseNo}`);
+  showToast(`✓ ${m.caseNo} 사건 정보가 수정되었습니다.`);
+  renderDetailModal();
+  if (state.activeTab === "matters") patchMattersWorkspace();
+};
+
+window.saveClientModalEdit = function (e, clientId) {
+  e.preventDefault();
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return;
+  c.type = document.getElementById("mc-type")?.value || c.type;
+  c.name = document.getElementById("mc-name")?.value.trim() || c.name;
+  const newPhone = document.getElementById("mc-phone")?.value.trim();
+  const newId = document.getElementById("mc-id")?.value.trim();
+  if (newPhone && !newPhone.includes("*")) {
+    c.phone = newPhone;
+    c.phoneMasked = maskPhone(newPhone);
+  }
+  if (newId && !newId.includes("*")) {
+    c.idNumber = newId;
+    c.idMasked = maskIdNumber(newId);
+  }
+  c.memo = document.getElementById("mc-memo")?.value.trim() || "";
+  state.detailModal.editing = false;
+  appendAudit("CLIENT_UPDATE", `${c.name}`);
+  showToast(`✓ ${c.name} 고객 정보가 수정되었습니다.`);
+  renderDetailModal();
+  if (state.activeTab === "clients") renderApp();
 };
 
 window.ackDemoHearing = function (matterId, hearingId) {
@@ -1599,6 +3210,9 @@ window.ackDemoHearing = function (matterId, hearingId) {
   h.changeState = "confirmed";
   appendAudit("COURT_HEARING_ACK", `${m.caseNo} ${h.hearingType}`);
   showToast(`✓ ${m.caseNo} ${h.hearingType} 확인(Ack) 완료 (감사로그 기록)`);
+  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
+    renderDetailModal();
+  }
   if (state.activeTab === "matters") {
     patchMattersWorkspace();
   } else {
@@ -1625,6 +3239,9 @@ window.simulateCourtSync = function (matterId) {
   });
   appendAudit("COURT_HEARING_SYNC", `${m.caseNo} 신규 기일 1건`);
   showToast("법원 동기화 완료: 신규 선고기일 1건이 감지되었습니다.");
+  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
+    renderDetailModal();
+  }
   if (state.activeTab === "matters") {
     patchMattersWorkspace();
   } else {
@@ -1635,13 +3252,15 @@ window.simulateCourtSync = function (matterId) {
 window.toggleRevealPii = function (clientId) {
   if (state.revealedClients[clientId]) {
     delete state.revealedClients[clientId];
-    renderApp();
-    return;
+  } else {
+    const c = state.clients.find((x) => x.id === clientId);
+    state.revealedClients[clientId] = true;
+    appendAudit("CLIENT_PII_REVEAL", `${c?.name || clientId} 원문 열람`);
+    showToast(`${c?.name || "고객"} 개인정보 열람 — 감사로그에 기록되었습니다.`);
   }
-  const c = state.clients.find((x) => x.id === clientId);
-  state.revealedClients[clientId] = true;
-  appendAudit("CLIENT_PII_REVEAL", `${c?.name || clientId} 원문 열람`);
-  showToast(`${c?.name || "고객"} 개인정보 열람 — 감사로그에 기록되었습니다.`);
+  if (state.detailModal?.kind === "client" && state.detailModal.id === clientId) {
+    renderDetailModal();
+  }
   renderApp();
 };
 
@@ -1841,7 +3460,7 @@ function getContextLabel() {
   const base = SCREEN_LABELS[getCurrentScreenKey()] || getCurrentScreenKey();
   if (
     (state.activeTab === "matterDetail" ||
-      (state.activeTab === "matters" && state.inspectorOpen)) &&
+      state.detailModal?.kind === "matter") &&
     state.selectedMatterId
   ) {
     const m = state.matters.find((x) => x.id === state.selectedMatterId);
@@ -2366,6 +3985,9 @@ function startCaptureMode() {
   }
   closeSearchModal();
   closeIntakeModal();
+  closeClientIntakeModal();
+  closeColFilterPopover();
+  closeDetailModal();
   closeFeedbackDrawer();
   closeCaptureLightbox();
   closeCaptureComposer();
@@ -2646,7 +4268,8 @@ document.addEventListener("DOMContentLoaded", () => {
   if (roleSel) {
     roleSel.addEventListener("change", (e) => {
       state.activePersonaId = e.target.value;
-      state.inspectorOpen = false;
+      closeDetailModal();
+      closeColFilterPopover();
       const persona = getActivePersona();
       showToast(`접속 역할 전환: ${persona.name} (접근 가능 사건 ${getVisibleMatters().length}건)`);
       renderApp();
@@ -2695,29 +4318,27 @@ document.addEventListener("DOMContentLoaded", () => {
         closeCaptureComposer();
         return;
       }
+      if (state.openColFilter) {
+        closeColFilterPopover();
+        return;
+      }
+      if (state.detailModal) {
+        closeDetailModal();
+        return;
+      }
       closeSearchModal();
       closeIntakeModal();
+      closeClientIntakeModal();
       closeFeedbackDrawer();
-      if (state.activeTab === "matters" && state.inspectorOpen) {
-        window.closeInspector();
-      }
     } else if (
-      state.activeTab === "matters" &&
-      state.inspectorOpen &&
+      state.detailModal?.kind === "matter" &&
+      !state.detailModal.editing &&
       (e.key === "ArrowDown" || e.key === "ArrowUp")
     ) {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      const filtered = getFilteredMatters();
-      if (filtered.length === 0) return;
       e.preventDefault();
-      const idx = filtered.findIndex((m) => m.id === state.selectedMatterId);
-      const nextIdx =
-        e.key === "ArrowDown"
-          ? Math.min(filtered.length - 1, idx + 1)
-          : Math.max(0, idx - 1);
-      state.selectedMatterId = filtered[nextIdx].id;
-      patchMattersWorkspace();
+      window.navigateMatterModal(e.key === "ArrowDown" ? 1 : -1);
     }
   });
 
@@ -2800,9 +4421,50 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("intake-parsed-preview").textContent = "";
     showToast(`✓ ${caseNo} 사건이 데모 목록에 등록되었습니다.`);
     state.selectedMatterId = newMatterId;
-    state.inspectorOpen = true;
     state.activeTab = "matters";
     renderApp();
+    window.openDetailModal("matter", newMatterId);
+  });
+
+  // Detail modal, client intake modal, and column filter outside click
+  document.getElementById("detail-modal").addEventListener("click", (e) => {
+    if (e.target.id === "detail-modal") closeDetailModal();
+  });
+  document.getElementById("btn-close-client-intake").addEventListener("click", closeClientIntakeModal);
+  document.getElementById("client-intake-modal").addEventListener("click", (e) => {
+    if (e.target.id === "client-intake-modal") closeClientIntakeModal();
+  });
+  document.getElementById("client-intake-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const cType = document.getElementById("ci-type").value;
+    const cName = document.getElementById("ci-name").value.trim();
+    const cPhone = document.getElementById("ci-phone").value.trim() || "010-0000-0000";
+    const cId = document.getElementById("ci-id-number").value.trim() || "900101-1000000";
+    const cMemo = document.getElementById("ci-memo").value.trim();
+    if (!cName) return;
+    state.clients.unshift({
+      id: `c_${Date.now()}`,
+      type: cType,
+      name: cName,
+      phone: cPhone,
+      phoneMasked: maskPhone(cPhone),
+      idNumber: cId,
+      idMasked: maskIdNumber(cId),
+      memo: cMemo,
+    });
+    appendAudit("CLIENT_CREATE", `${cName}`);
+    closeClientIntakeModal();
+    document.getElementById("client-intake-form").reset();
+    showToast(`✓ ${cName} 고객이 등록되었습니다.`);
+    state.activeTab = "clients";
+    renderApp();
+  });
+  document.addEventListener("click", (e) => {
+    if (!state.openColFilter) return;
+    const pop = document.getElementById("col-filter-popover");
+    if (pop && !pop.contains(e.target) && !e.target.closest("[data-col-filter-btn]")) {
+      closeColFilterPopover();
+    }
   });
 
   // Feedback drawer, pins, & drag-capture events
