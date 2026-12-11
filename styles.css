@@ -51,3 +51,72 @@ body {
   background: rgba(71, 85, 105, 0.7);
   border-radius: 999px;
 }
+
+/* Region drag-capture overlay & screen comment pins */
+.capture-overlay {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  background: rgba(2, 6, 23, 0.24);
+}
+
+.capture-overlay.is-dragging {
+  background: transparent;
+}
+
+.capture-selection-box {
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.58);
+}
+
+.capture-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #34d399;
+}
+
+.capture-corner-tl {
+  top: -2px;
+  left: -2px;
+  border-top-width: 3px;
+  border-left-width: 3px;
+}
+
+.capture-corner-tr {
+  top: -2px;
+  right: -2px;
+  border-top-width: 3px;
+  border-right-width: 3px;
+}
+
+.capture-corner-bl {
+  bottom: -2px;
+  left: -2px;
+  border-bottom-width: 3px;
+  border-left-width: 3px;
+}
+
+.capture-corner-br {
+  bottom: -2px;
+  right: -2px;
+  border-bottom-width: 3px;
+  border-right-width: 3px;
+}
+
+.screen-pin-badge {
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+}
+
+.screen-pin-badge:hover {
+  transform: scale(1.12);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.55);
+}
+
+.capture-thumb {
+  transition: transform 0.16s ease;
+}
+
+.capture-thumb:hover {
+  transform: scale(1.02);
+}

@@ -134,6 +134,12 @@ const state = {
   feedbackOpen: false,
   feedbackOpenFlag: Date.now() < DEADLINE_MS,
   feedbackItems: [],
+  captureMode: false,
+  captureDraft: null,
+  showPins: true,
+  feedbackFilter: "all", // current | all
+  openReplyThreadId: null,
+  lightboxThreadId: null,
   staffLawyerMap: {
     u3: ["u2"], // 박송무 과장 -> 이소속 변호사 담당 사건 접근 허용
   },
@@ -1535,6 +1541,7 @@ function renderApp() {
   else if (state.activeTab === "clients") root.innerHTML = renderClients();
   else if (state.activeTab === "security") root.innerHTML = renderSecurity();
   else if (state.activeTab === "vault") root.innerHTML = renderVaultConcept();
+  if (typeof renderScreenPins === "function") renderScreenPins();
 }
 
 // ==========================================
@@ -1813,7 +1820,7 @@ function updateConflictPreview() {
 }
 
 // ==========================================
-// Feedback Drawer (Edge Function + Remember Checkbox)
+// Feedback Drawer, Region Capture & Threaded Replies
 // ==========================================
 const SCREEN_LABELS = {
   general: "전체 컨셉",
@@ -1828,6 +1835,23 @@ const SCREEN_LABELS = {
 function getCurrentScreenKey() {
   if (state.activeTab === "matterDetail") return "matters";
   return state.activeTab || "general";
+}
+
+function getContextLabel() {
+  const base = SCREEN_LABELS[getCurrentScreenKey()] || getCurrentScreenKey();
+  if (
+    (state.activeTab === "matterDetail" ||
+      (state.activeTab === "matters" && state.inspectorOpen)) &&
+    state.selectedMatterId
+  ) {
+    const m = state.matters.find((x) => x.id === state.selectedMatterId);
+    if (m?.caseNo) return `${base} · ${m.caseNo}`;
+  }
+  return base;
+}
+
+function isFeedbackOpenNow() {
+  return DEADLINE_MS - Date.now() > 0 && state.feedbackOpenFlag;
 }
 
 function updateCountdown() {
@@ -1846,70 +1870,48 @@ function updateCountdown() {
   }
 
   const closedBanner = document.getElementById("feedback-closed-banner");
-  const form = document.getElementById("feedback-form");
+  const generalDetails = document.getElementById("fb-general-details");
+  const drawerCaptureBtn = document.getElementById("btn-start-capture-drawer");
   if (!open) {
     closedBanner.classList.remove("hidden");
-    form.classList.add("hidden");
+    if (generalDetails) generalDetails.classList.add("hidden");
+    if (drawerCaptureBtn) drawerCaptureBtn.classList.add("hidden");
   } else {
     closedBanner.classList.add("hidden");
-    form.classList.remove("hidden");
+    if (generalDetails) generalDetails.classList.remove("hidden");
+    if (drawerCaptureBtn) drawerCaptureBtn.classList.remove("hidden");
   }
 }
 
-function renderFeedbackList() {
-  const count = state.feedbackItems.length;
-  document.getElementById("feedback-count-badge").textContent = String(count);
-  document.getElementById("feedback-count-float").textContent = String(count);
-  document.getElementById("fb-list-count").textContent = String(count);
-
-  const listEl = document.getElementById("fb-list");
-  if (count === 0) {
-    listEl.innerHTML = `<p class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-500">아직 등록된 의견이 없습니다. 첫 번째 의견을 남겨 주세요.</p>`;
-    return;
-  }
-
-  listEl.innerHTML = state.feedbackItems
-    .map(
-      (item) => `
-    <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
-      <div class="mb-1.5 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-semibold text-white">${escapeHtml(item.nickname)}</span>
-          <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300">${escapeHtml(SCREEN_LABELS[item.screen_key] || item.screen_key)}</span>
-        </div>
-        <span class="text-[10px] text-slate-500">${formatKst(item.created_at)}</span>
-      </div>
-      <p class="whitespace-pre-wrap text-xs leading-relaxed text-slate-300">${escapeHtml(item.content)}</p>
-    </div>
-  `
-    )
-    .join("");
-}
-
-async function fetchFeedbackList() {
+function getRememberedCredentials() {
   try {
-    const res = await fetch(FEEDBACK_API_URL);
-    if (!res.ok) return;
-    const data = await res.json();
-    state.feedbackOpenFlag = Boolean(data.isOpen);
-    state.feedbackItems = Array.isArray(data.items) ? data.items : [];
-    renderFeedbackList();
-    updateCountdown();
+    const raw = localStorage.getItem(REMEMBER_STORAGE_KEY);
+    if (!raw) return { nickname: "", password: "", remember: true };
+    const saved = JSON.parse(raw);
+    return {
+      nickname: saved.nickname || "",
+      password: saved.password || "",
+      remember: true,
+    };
   } catch {
-    // Keep existing UI state silently if offline
+    return { nickname: "", password: "", remember: true };
   }
 }
 
 function loadRememberedCredentials() {
-  try {
-    const raw = localStorage.getItem(REMEMBER_STORAGE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved.nickname) document.getElementById("fb-nickname").value = saved.nickname;
-    if (saved.password) document.getElementById("fb-password").value = saved.password;
-    document.getElementById("fb-remember").checked = true;
-  } catch {
-    // Ignore storage errors
+  const saved = getRememberedCredentials();
+  const pairs = [
+    ["fb-nickname", "fb-password", "fb-remember"],
+    ["cc-nickname", "cc-password", "cc-remember"],
+    ["lb-nickname", "lb-password", "lb-remember"],
+  ];
+  for (const [nId, pId, rId] of pairs) {
+    const nEl = document.getElementById(nId);
+    const pEl = document.getElementById(pId);
+    const rEl = document.getElementById(rId);
+    if (nEl && saved.nickname) nEl.value = saved.nickname;
+    if (pEl && saved.password) pEl.value = saved.password;
+    if (rEl) rEl.checked = saved.remember;
   }
 }
 
@@ -1926,13 +1928,384 @@ function syncRememberedCredentials(nickname, password, remember) {
   } catch {
     // Ignore storage errors
   }
+  loadRememberedCredentials();
 }
 
+function getFeedbackThreads() {
+  const items = Array.isArray(state.feedbackItems) ? state.feedbackItems : [];
+  const roots = [];
+  const repliesByParent = new Map();
+
+  for (const item of items) {
+    if (item.parent_id) {
+      const list = repliesByParent.get(item.parent_id) || [];
+      list.push(item);
+      repliesByParent.set(item.parent_id, list);
+    } else {
+      roots.push(item);
+    }
+  }
+
+  roots.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return roots.map((root) => ({
+    ...root,
+    replies: (repliesByParent.get(root.id) || []).sort(
+      (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
+    ),
+  }));
+}
+
+function formatRegionLabel(meta) {
+  if (!meta || typeof meta !== "object") return "";
+  const w = Math.round(Number(meta.width) || 0);
+  const h = Math.round(Number(meta.height) || 0);
+  const ctx = meta.contextLabel ? `${meta.contextLabel}` : "";
+  if (w > 0 && h > 0) {
+    return ctx ? `${ctx} · ${w}×${h}px` : `${w}×${h}px`;
+  }
+  return ctx;
+}
+
+function renderScreenPins() {
+  const layer = document.getElementById("screen-pin-layer");
+  const toggleBtn = document.getElementById("btn-toggle-pins");
+  if (!layer) return;
+
+  if (toggleBtn) {
+    if (state.showPins) {
+      toggleBtn.classList.add("border-emerald-500/40", "text-emerald-300");
+      toggleBtn.classList.remove("border-slate-700", "text-slate-400");
+    } else {
+      toggleBtn.classList.remove("border-emerald-500/40", "text-emerald-300");
+      toggleBtn.classList.add("border-slate-700", "text-slate-400");
+    }
+  }
+
+  if (!state.showPins || state.captureMode) {
+    layer.innerHTML = "";
+    return;
+  }
+
+  const currentScreen = getCurrentScreenKey();
+  const pinnedThreads = getFeedbackThreads().filter(
+    (t) =>
+      t.screen_key === currentScreen &&
+      t.region_meta &&
+      typeof t.region_meta.x === "number" &&
+      typeof t.region_meta.y === "number"
+  );
+
+  if (pinnedThreads.length === 0) {
+    layer.innerHTML = "";
+    return;
+  }
+
+  const sx = window.scrollX;
+  const sy = window.scrollY;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  layer.innerHTML = pinnedThreads
+    .map((thread, idx) => {
+      const rm = thread.region_meta;
+      const boxLeft = rm.x - sx;
+      const boxTop = rm.y - sy;
+      const boxW = Math.max(24, Number(rm.width) || 120);
+      const boxH = Math.max(24, Number(rm.height) || 60);
+      const pinLeft = Math.min(vw - 36, Math.max(8, boxLeft + boxW - 14));
+      const pinTop = Math.min(vh - 36, Math.max(8, boxTop - 10));
+
+      if (boxTop + boxH < -60 || boxTop > vh + 60) {
+        return "";
+      }
+
+      const replyCount = thread.replies.length;
+      const numLabel = pinnedThreads.length - idx;
+      const previewText = escapeHtml(
+        `${thread.nickname}: ${String(thread.content || "").slice(0, 60)}`
+      );
+
+      return `
+        <div class="group pointer-events-none fixed inset-0">
+          <div
+            class="pointer-events-none fixed rounded-lg border border-dashed border-emerald-400/0 transition-all duration-150 group-hover:border-emerald-400/80 group-hover:bg-emerald-500/10"
+            style="left:${Math.round(boxLeft)}px;top:${Math.round(boxTop)}px;width:${Math.round(boxW)}px;height:${Math.round(boxH)}px;"
+          ></div>
+          <button
+            type="button"
+            onclick="openCaptureLightbox(${Number(thread.id)})"
+            title="${previewText}"
+            class="screen-pin-badge pointer-events-auto fixed flex items-center gap-1 rounded-full border border-emerald-300/70 bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white"
+            style="left:${Math.round(pinLeft)}px;top:${Math.round(pinTop)}px;"
+          >
+            <span>#${numLabel}</span>
+            ${replyCount > 0 ? `<span class="rounded-full bg-slate-950/60 px-1 text-[10px]">+${replyCount}</span>` : ""}
+          </button>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function updateFilterButtons() {
+  const curBtn = document.getElementById("fb-filter-current");
+  const allBtn = document.getElementById("fb-filter-all");
+  if (!curBtn || !allBtn) return;
+  if (state.feedbackFilter === "current") {
+    curBtn.className = "rounded-md bg-slate-800 px-2 py-0.5 font-medium text-white";
+    allBtn.className = "rounded-md px-2 py-0.5 text-slate-400 hover:text-white";
+  } else {
+    curBtn.className = "rounded-md px-2 py-0.5 text-slate-400 hover:text-white";
+    allBtn.className = "rounded-md bg-slate-800 px-2 py-0.5 font-medium text-white";
+  }
+}
+
+function renderFeedbackList() {
+  const allThreads = getFeedbackThreads();
+  const totalItems = state.feedbackItems.length;
+  document.getElementById("feedback-count-badge").textContent = String(totalItems);
+  document.getElementById("feedback-count-float").textContent = String(totalItems);
+
+  updateFilterButtons();
+
+  const currentScreen = getCurrentScreenKey();
+  const visibleThreads =
+    state.feedbackFilter === "current"
+      ? allThreads.filter((t) => t.screen_key === currentScreen)
+      : allThreads;
+
+  document.getElementById("fb-list-count").textContent = String(visibleThreads.length);
+
+  const listEl = document.getElementById("fb-list");
+  if (visibleThreads.length === 0) {
+    listEl.innerHTML = `<p class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-500">${
+      state.feedbackFilter === "current"
+        ? "현재 화면에 등록된 의견이 아직 없습니다. 상단의 [영역 드래그하여 의견 쓰기]로 첫 의견을 남겨 보세요."
+        : "아직 등록된 의견이 없습니다. 화면 영역을 드래그해 첫 번째 의견을 남겨 주세요."
+    }</p>`;
+    renderScreenPins();
+    return;
+  }
+
+  const saved = getRememberedCredentials();
+  const canReply = isFeedbackOpenNow();
+
+  listEl.innerHTML = visibleThreads
+    .map((thread) => {
+      const regionInfo = formatRegionLabel(thread.region_meta);
+      const replyOpen = state.openReplyThreadId === thread.id;
+      return `
+    <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-semibold text-white">${escapeHtml(thread.nickname)}</span>
+          <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300">${escapeHtml(SCREEN_LABELS[thread.screen_key] || thread.screen_key)}</span>
+          ${regionInfo ? `<span class="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-400">${escapeHtml(regionInfo)}</span>` : ""}
+        </div>
+        <span class="shrink-0 text-[10px] text-slate-500">${formatKst(thread.created_at)}</span>
+      </div>
+
+      ${
+        thread.capture_url
+          ? `
+        <button
+          type="button"
+          onclick="openCaptureLightbox(${Number(thread.id)})"
+          class="group relative mb-2.5 block w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-left"
+        >
+          <img
+            src="${escapeHtml(thread.capture_url)}"
+            alt="의견 지정 영역 캡처"
+            loading="lazy"
+            class="capture-thumb max-h-40 w-full object-contain bg-slate-950"
+          />
+          <span class="absolute bottom-1.5 right-1.5 rounded bg-slate-950/85 px-1.5 py-0.5 text-[10px] text-slate-300 group-hover:text-emerald-300">
+            🔍 크게 보기 / 댓글
+          </span>
+        </button>`
+          : ""
+      }
+
+      <p class="whitespace-pre-wrap text-xs leading-relaxed text-slate-200">${escapeHtml(thread.content)}</p>
+
+      ${
+        thread.replies.length > 0
+          ? `
+        <div class="mt-3 space-y-2 border-l-2 border-emerald-500/30 pl-3">
+          ${thread.replies
+            .map(
+              (rep) => `
+            <div class="rounded-lg bg-slate-900/80 px-2.5 py-2">
+              <div class="mb-0.5 flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-emerald-300">${escapeHtml(rep.nickname)}</span>
+                <span class="text-[10px] text-slate-500">${formatKst(rep.created_at)}</span>
+              </div>
+              <p class="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">${escapeHtml(rep.content)}</p>
+            </div>
+          `
+            )
+            .join("")}
+        </div>`
+          : ""
+      }
+
+      <div class="mt-2.5 flex items-center justify-between">
+        <button
+          type="button"
+          onclick="toggleInlineReply(${Number(thread.id)})"
+          class="text-[11px] font-medium text-emerald-400 hover:underline"
+        >
+          💬 댓글 달기 (${thread.replies.length})
+        </button>
+        ${
+          thread.capture_url
+            ? `<button type="button" onclick="openCaptureLightbox(${Number(thread.id)})" class="text-[11px] text-slate-400 hover:text-slate-200">스레드 열기 →</button>`
+            : ""
+        }
+      </div>
+
+      ${
+        replyOpen && canReply
+          ? `
+        <form onsubmit="submitInlineReply(event, ${Number(thread.id)})" class="mt-2.5 space-y-2 rounded-lg border border-slate-800 bg-slate-900/90 p-2.5">
+          <div class="grid gap-1.5 sm:grid-cols-2">
+            <input
+              id="reply-nick-${Number(thread.id)}"
+              type="text"
+              maxlength="30"
+              required
+              value="${escapeHtml(saved.nickname)}"
+              placeholder="닉네임 *"
+              class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-500"
+            />
+            <input
+              id="reply-pw-${Number(thread.id)}"
+              type="password"
+              required
+              value="${escapeHtml(saved.password)}"
+              placeholder="비밀번호 *"
+              class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div class="flex gap-1.5">
+            <input
+              id="reply-body-${Number(thread.id)}"
+              type="text"
+              maxlength="1500"
+              required
+              placeholder="이 의견에 댓글 달기..."
+              class="flex-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              class="shrink-0 rounded bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+            >
+              등록
+            </button>
+          </div>
+          <p id="reply-err-${Number(thread.id)}" class="hidden text-[11px] text-rose-300"></p>
+        </form>`
+          : ""
+      }
+    </div>
+  `;
+    })
+    .join("");
+
+  renderScreenPins();
+}
+
+async function fetchFeedbackList() {
+  try {
+    const res = await fetch(FEEDBACK_API_URL);
+    if (!res.ok) return;
+    const data = await res.json();
+    state.feedbackOpenFlag = Boolean(data.isOpen);
+    state.feedbackItems = Array.isArray(data.items) ? data.items : [];
+    renderFeedbackList();
+    updateCountdown();
+    if (state.lightboxThreadId) {
+      refreshLightboxThread();
+    }
+  } catch {
+    // Keep existing UI state silently if offline
+  }
+}
+
+async function postFeedbackPayload(payload) {
+  const res = await fetch(FEEDBACK_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 403) {
+      state.feedbackOpenFlag = false;
+      updateCountdown();
+    }
+    throw new Error(data.error || "의견 등록에 실패했습니다.");
+  }
+  return data;
+}
+
+window.toggleInlineReply = function (threadId) {
+  if (!isFeedbackOpenNow()) {
+    showToast("의견 입력 기간이 종료되어 댓글을 달 수 없습니다.");
+    return;
+  }
+  state.openReplyThreadId =
+    state.openReplyThreadId === threadId ? null : threadId;
+  renderFeedbackList();
+  if (state.openReplyThreadId) {
+    setTimeout(() => {
+      document.getElementById(`reply-body-${threadId}`)?.focus();
+    }, 20);
+  }
+};
+
+window.submitInlineReply = async function (event, threadId) {
+  event.preventDefault();
+  const nickEl = document.getElementById(`reply-nick-${threadId}`);
+  const pwEl = document.getElementById(`reply-pw-${threadId}`);
+  const bodyEl = document.getElementById(`reply-body-${threadId}`);
+  const errEl = document.getElementById(`reply-err-${threadId}`);
+  if (!nickEl || !pwEl || !bodyEl || !errEl) return;
+
+  errEl.classList.add("hidden");
+  const nickname = nickEl.value.trim();
+  const password = pwEl.value;
+  const content = bodyEl.value.trim();
+
+  try {
+    const data = await postFeedbackPayload({
+      parentId: threadId,
+      nickname,
+      password,
+      content,
+    });
+    syncRememberedCredentials(nickname, password, true);
+    state.openReplyThreadId = null;
+    if (data.item) {
+      state.feedbackItems.unshift(data.item);
+      renderFeedbackList();
+    } else {
+      await fetchFeedbackList();
+    }
+    showToast("✓ 댓글이 등록되었습니다.");
+  } catch (err) {
+    errEl.textContent = err.message || "댓글 등록 실패";
+    errEl.classList.remove("hidden");
+  }
+};
+
 function openFeedbackDrawer() {
-  document.getElementById("fb-screen").value = getCurrentScreenKey();
+  const sel = document.getElementById("fb-screen");
+  if (sel) sel.value = getCurrentScreenKey();
   const drawer = document.getElementById("feedback-drawer");
   drawer.classList.remove("hidden");
   drawer.classList.add("flex");
+  loadRememberedCredentials();
   fetchFeedbackList();
 }
 
@@ -1941,6 +2314,317 @@ function closeFeedbackDrawer() {
   drawer.classList.add("hidden");
   drawer.classList.remove("flex");
 }
+
+// ==========================================
+// Click-and-Drag Rectangular Capture Engine
+// ==========================================
+let dragOrigin = null;
+let dragRect = null;
+
+function setHighlightRing(rect) {
+  const ring = document.getElementById("capture-highlight-ring");
+  if (!ring) return;
+  if (!rect) {
+    ring.classList.add("hidden");
+    return;
+  }
+  ring.style.left = `${Math.round(rect.left)}px`;
+  ring.style.top = `${Math.round(rect.top)}px`;
+  ring.style.width = `${Math.round(rect.width)}px`;
+  ring.style.height = `${Math.round(rect.height)}px`;
+  ring.classList.remove("hidden");
+}
+
+function closeCaptureComposer() {
+  const composer = document.getElementById("capture-composer");
+  if (composer) composer.classList.add("hidden");
+  setHighlightRing(null);
+  state.captureDraft = null;
+}
+
+function cancelCaptureMode() {
+  state.captureMode = false;
+  dragOrigin = null;
+  dragRect = null;
+  const overlay = document.getElementById("capture-overlay");
+  const sel = document.getElementById("capture-selection");
+  const sizeLabel = document.getElementById("capture-size-label");
+  if (overlay) {
+    overlay.classList.add("hidden");
+    overlay.classList.remove("is-dragging");
+  }
+  if (sel) sel.classList.add("hidden");
+  if (sizeLabel) sizeLabel.textContent = "대기 중";
+  renderScreenPins();
+}
+
+function startCaptureMode() {
+  if (!isFeedbackOpenNow()) {
+    showToast("의견 입력 마감 시간 이후에는 기존 의견 열람만 가능합니다.");
+    openFeedbackDrawer();
+    return;
+  }
+  closeSearchModal();
+  closeIntakeModal();
+  closeFeedbackDrawer();
+  closeCaptureLightbox();
+  closeCaptureComposer();
+
+  state.captureMode = true;
+  dragOrigin = null;
+  dragRect = null;
+
+  const overlay = document.getElementById("capture-overlay");
+  const sel = document.getElementById("capture-selection");
+  const sizeLabel = document.getElementById("capture-size-label");
+  if (sel) sel.classList.add("hidden");
+  if (sizeLabel) sizeLabel.textContent = "드래그 시작 대기";
+  if (overlay) {
+    overlay.classList.remove("hidden", "is-dragging");
+  }
+  renderScreenPins();
+}
+
+function updateSelectionBox(rect) {
+  const sel = document.getElementById("capture-selection");
+  const dimTag = document.getElementById("capture-dim-tag");
+  const sizeLabel = document.getElementById("capture-size-label");
+  if (!sel) return;
+  sel.style.left = `${Math.round(rect.left)}px`;
+  sel.style.top = `${Math.round(rect.top)}px`;
+  sel.style.width = `${Math.round(rect.width)}px`;
+  sel.style.height = `${Math.round(rect.height)}px`;
+  sel.classList.remove("hidden");
+  const text = `${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+  if (dimTag) dimTag.textContent = text;
+  if (sizeLabel) sizeLabel.textContent = text;
+}
+
+function encodeCanvasForUpload(sourceCanvas) {
+  const maxDim = Math.max(sourceCanvas.width, sourceCanvas.height);
+  let targetCanvas = sourceCanvas;
+  if (maxDim > 960) {
+    const ratio = 960 / maxDim;
+    const offscreen = document.createElement("canvas");
+    offscreen.width = Math.max(1, Math.round(sourceCanvas.width * ratio));
+    offscreen.height = Math.max(1, Math.round(sourceCanvas.height * ratio));
+    const ctx = offscreen.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(sourceCanvas, 0, 0, offscreen.width, offscreen.height);
+      targetCanvas = offscreen;
+    }
+  }
+
+  let dataUrl = targetCanvas.toDataURL("image/webp", 0.82);
+  if (!dataUrl.startsWith("data:image/webp") || dataUrl.length > 820000) {
+    dataUrl = targetCanvas.toDataURL("image/jpeg", 0.82);
+  }
+  if (dataUrl.length > 820000) {
+    dataUrl = targetCanvas.toDataURL("image/jpeg", 0.68);
+  }
+  return dataUrl;
+}
+
+async function captureViewportRegion(vx, vy, vw, vh) {
+  const overlay = document.getElementById("capture-overlay");
+  if (overlay) overlay.classList.add("hidden");
+  setHighlightRing(null);
+
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  );
+
+  if (typeof window.html2canvas !== "function") {
+    throw new Error("화면 캡처 라이브러리가 아직 로드되지 않았습니다. 잠시 후 다시 시도해 주세요.");
+  }
+
+  const docX = Math.round(vx + window.scrollX);
+  const docY = Math.round(vy + window.scrollY);
+  const w = Math.max(16, Math.round(vw));
+  const h = Math.max(16, Math.round(vh));
+
+  const renderedCanvas = await window.html2canvas(document.body, {
+    x: docX,
+    y: docY,
+    width: w,
+    height: h,
+    backgroundColor: "#020617",
+    scale: Math.min(window.devicePixelRatio || 1, 1.5),
+    useCORS: true,
+    logging: false,
+    ignoreElements: (el) => el.hasAttribute("data-capture-ignore"),
+  });
+
+  const dataUrl = encodeCanvasForUpload(renderedCanvas);
+  const winW = Math.max(1, window.innerWidth);
+  const winH = Math.max(1, window.innerHeight);
+
+  const regionMeta = {
+    x: docX,
+    y: docY,
+    width: w,
+    height: h,
+    viewportW: winW,
+    viewportH: winH,
+    scrollX: Math.round(window.scrollX),
+    scrollY: Math.round(window.scrollY),
+    xPct: Math.round((vx / winW) * 1000) / 10,
+    yPct: Math.round((vy / winH) * 1000) / 10,
+    wPct: Math.round((w / winW) * 1000) / 10,
+    hPct: Math.round((h / winH) * 1000) / 10,
+    activeTab: state.activeTab,
+    activePersona: getActivePersona().name,
+    contextLabel: getContextLabel(),
+  };
+
+  return {
+    dataUrl,
+    regionMeta,
+    viewportRect: { left: vx, top: vy, width: w, height: h },
+  };
+}
+
+function positionCaptureComposer(rect) {
+  const composer = document.getElementById("capture-composer");
+  if (!composer) return;
+
+  composer.classList.remove("hidden");
+  const cW = Math.min(380, window.innerWidth - 24);
+  const cH = composer.offsetHeight || 440;
+  const margin = 14;
+
+  let left;
+  let top;
+
+  if (rect.left + rect.width + margin + cW <= window.innerWidth - 12) {
+    left = rect.left + rect.width + margin;
+    top = rect.top;
+  } else if (rect.left - margin - cW >= 12) {
+    left = rect.left - margin - cW;
+    top = rect.top;
+  } else if (rect.top + rect.height + margin + cH <= window.innerHeight - 12) {
+    left = rect.left;
+    top = rect.top + rect.height + margin;
+  } else {
+    left = rect.left;
+    top = rect.top - margin - cH;
+  }
+
+  left = Math.max(12, Math.min(window.innerWidth - cW - 12, left));
+  top = Math.max(12, Math.min(window.innerHeight - cH - 12, top));
+
+  composer.style.left = `${Math.round(left)}px`;
+  composer.style.top = `${Math.round(top)}px`;
+}
+
+function openCaptureComposer(draft) {
+  state.captureDraft = draft;
+  document.getElementById("cc-preview-img").src = draft.dataUrl;
+  document.getElementById("cc-meta-badge").textContent =
+    formatRegionLabel(draft.regionMeta);
+  document.getElementById("cc-screen").value = getCurrentScreenKey();
+  document.getElementById("cc-error").classList.add("hidden");
+  loadRememberedCredentials();
+  setHighlightRing(draft.viewportRect);
+  positionCaptureComposer(draft.viewportRect);
+  setTimeout(() => {
+    document.getElementById("cc-content")?.focus();
+  }, 20);
+}
+
+// ==========================================
+// Capture Lightbox & Thread View
+// ==========================================
+function renderLightboxFromThread(thread) {
+  document.getElementById("lb-img").src = thread.capture_url || "";
+  document.getElementById("lb-screen-badge").textContent =
+    SCREEN_LABELS[thread.screen_key] || thread.screen_key;
+  document.getElementById("lb-meta").textContent = formatRegionLabel(
+    thread.region_meta
+  );
+  document.getElementById("lb-author").textContent = thread.nickname;
+  document.getElementById("lb-time").textContent = formatKst(thread.created_at);
+  document.getElementById("lb-content").textContent = thread.content;
+  document.getElementById("lb-comment-box").classList.remove("hidden");
+  document.getElementById("lb-thread-section").classList.remove("hidden");
+  document.getElementById("lb-error").classList.add("hidden");
+
+  const repliesEl = document.getElementById("lb-replies");
+  if (!thread.replies || thread.replies.length === 0) {
+    repliesEl.innerHTML = `<p class="rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2.5 text-center text-[11px] text-slate-500">아직 이어진 댓글이 없습니다. 첫 댓글을 남겨 보세요.</p>`;
+  } else {
+    repliesEl.innerHTML = thread.replies
+      .map(
+        (rep) => `
+      <div class="rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2">
+        <div class="mb-0.5 flex items-center justify-between">
+          <span class="text-xs font-semibold text-emerald-300">${escapeHtml(rep.nickname)}</span>
+          <span class="text-[10px] text-slate-500">${formatKst(rep.created_at)}</span>
+        </div>
+        <p class="whitespace-pre-wrap text-xs text-slate-200">${escapeHtml(rep.content)}</p>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  const replyForm = document.getElementById("lb-reply-form");
+  if (replyForm) {
+    if (isFeedbackOpenNow()) replyForm.classList.remove("hidden");
+    else replyForm.classList.add("hidden");
+  }
+}
+
+function refreshLightboxThread() {
+  if (!state.lightboxThreadId) return;
+  const thread = getFeedbackThreads().find(
+    (t) => t.id === state.lightboxThreadId
+  );
+  if (thread) renderLightboxFromThread(thread);
+}
+
+window.openCaptureLightbox = function (threadId) {
+  const thread = getFeedbackThreads().find((t) => t.id === threadId);
+  if (!thread) return;
+  state.lightboxThreadId = threadId;
+  loadRememberedCredentials();
+  renderLightboxFromThread(thread);
+
+  const modal = document.getElementById("capture-lightbox");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+};
+
+function openDraftLightbox() {
+  if (!state.captureDraft) return;
+  state.lightboxThreadId = null;
+  document.getElementById("lb-img").src = state.captureDraft.dataUrl;
+  document.getElementById("lb-screen-badge").textContent = "작성 중인 캡처";
+  document.getElementById("lb-meta").textContent = formatRegionLabel(
+    state.captureDraft.regionMeta
+  );
+  document.getElementById("lb-author").textContent = "미리보기";
+  document.getElementById("lb-time").textContent = "등록 전";
+  document.getElementById("lb-comment-box").classList.add("hidden");
+  document.getElementById("lb-thread-section").classList.add("hidden");
+
+  const modal = document.getElementById("capture-lightbox");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
+function closeCaptureLightbox() {
+  state.lightboxThreadId = null;
+  const modal = document.getElementById("capture-lightbox");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+window.startCaptureMode = startCaptureMode;
 
 // ==========================================
 // Bootstrap Event Listeners
@@ -1992,6 +2676,25 @@ document.addEventListener("DOMContentLoaded", () => {
       e.preventDefault();
       window.openSearchModal();
     } else if (e.key === "Escape") {
+      const lightboxOpen = !document
+        .getElementById("capture-lightbox")
+        ?.classList.contains("hidden");
+      const composerOpen = !document
+        .getElementById("capture-composer")
+        ?.classList.contains("hidden");
+
+      if (lightboxOpen) {
+        closeCaptureLightbox();
+        return;
+      }
+      if (state.captureMode) {
+        cancelCaptureMode();
+        return;
+      }
+      if (composerOpen) {
+        closeCaptureComposer();
+        return;
+      }
       closeSearchModal();
       closeIntakeModal();
       closeFeedbackDrawer();
@@ -2102,15 +2805,234 @@ document.addEventListener("DOMContentLoaded", () => {
     renderApp();
   });
 
-  // Feedback drawer events
-  document.getElementById("btn-open-feedback-banner").addEventListener("click", openFeedbackDrawer);
+  // Feedback drawer, pins, & drag-capture events
+  document.getElementById("btn-open-feedback-banner").addEventListener("click", startCaptureMode);
   document.getElementById("btn-open-feedback-header").addEventListener("click", openFeedbackDrawer);
   document.getElementById("btn-open-feedback-float").addEventListener("click", openFeedbackDrawer);
+  document.getElementById("btn-start-capture-float").addEventListener("click", startCaptureMode);
+  document.getElementById("btn-start-capture-drawer").addEventListener("click", startCaptureMode);
+  document.getElementById("btn-toggle-pins").addEventListener("click", () => {
+    state.showPins = !state.showPins;
+    renderScreenPins();
+    showToast(
+      state.showPins
+        ? "화면에 영역 의견 핀을 표시합니다."
+        : "화면의 영역 의견 핀을 숨겼습니다."
+    );
+  });
   document.getElementById("btn-close-feedback").addEventListener("click", closeFeedbackDrawer);
   document.getElementById("btn-refresh-feedback").addEventListener("click", fetchFeedbackList);
   document.getElementById("feedback-drawer").addEventListener("click", (e) => {
     if (e.target.id === "feedback-drawer") closeFeedbackDrawer();
   });
+
+  document.getElementById("fb-filter-current").addEventListener("click", () => {
+    state.feedbackFilter = "current";
+    renderFeedbackList();
+  });
+  document.getElementById("fb-filter-all").addEventListener("click", () => {
+    state.feedbackFilter = "all";
+    renderFeedbackList();
+  });
+
+  // Capture overlay pointer events
+  const captureOverlay = document.getElementById("capture-overlay");
+  document.getElementById("btn-capture-cancel").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cancelCaptureMode();
+  });
+  document.getElementById("btn-capture-open-drawer").addEventListener("click", (e) => {
+    e.stopPropagation();
+    cancelCaptureMode();
+    openFeedbackDrawer();
+  });
+
+  captureOverlay.addEventListener("pointerdown", (e) => {
+    if (!state.captureMode) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.target.closest("#capture-hud")) return;
+    e.preventDefault();
+    try {
+      captureOverlay.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture unavailable
+    }
+    captureOverlay.classList.add("is-dragging");
+    dragOrigin = { x: e.clientX, y: e.clientY };
+    dragRect = { left: e.clientX, top: e.clientY, width: 0, height: 0 };
+    updateSelectionBox(dragRect);
+  });
+
+  captureOverlay.addEventListener("pointermove", (e) => {
+    if (!state.captureMode || !dragOrigin) return;
+    const x1 = Math.max(0, Math.min(window.innerWidth, dragOrigin.x));
+    const y1 = Math.max(0, Math.min(window.innerHeight, dragOrigin.y));
+    const x2 = Math.max(0, Math.min(window.innerWidth, e.clientX));
+    const y2 = Math.max(0, Math.min(window.innerHeight, e.clientY));
+    dragRect = {
+      left: Math.min(x1, x2),
+      top: Math.min(y1, y2),
+      width: Math.abs(x2 - x1),
+      height: Math.abs(y2 - y1),
+    };
+    updateSelectionBox(dragRect);
+  });
+
+  async function finalizePointerDrag(e) {
+    if (!state.captureMode || !dragOrigin) return;
+    const finalRect = dragRect;
+    dragOrigin = null;
+    dragRect = null;
+    captureOverlay.classList.remove("is-dragging");
+    try {
+      captureOverlay.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+
+    if (!finalRect || finalRect.width < 16 || finalRect.height < 16) {
+      document.getElementById("capture-selection").classList.add("hidden");
+      document.getElementById("capture-size-label").textContent = "영역이 너무 작음";
+      showToast("드래그해서 조금 더 넓은 영역을 지정해 주세요.");
+      return;
+    }
+
+    state.captureMode = false;
+    document.getElementById("capture-selection").classList.add("hidden");
+    try {
+      const draft = await captureViewportRegion(
+        finalRect.left,
+        finalRect.top,
+        finalRect.width,
+        finalRect.height
+      );
+      openCaptureComposer(draft);
+    } catch (err) {
+      cancelCaptureMode();
+      showToast(err.message || "영역 캡처 중 오류가 발생했습니다.");
+    }
+  }
+
+  captureOverlay.addEventListener("pointerup", finalizePointerDrag);
+  captureOverlay.addEventListener("pointercancel", () => {
+    dragOrigin = null;
+    dragRect = null;
+    captureOverlay.classList.remove("is-dragging");
+    document.getElementById("capture-selection").classList.add("hidden");
+  });
+
+  // Capture composer events
+  document.getElementById("btn-cc-close").addEventListener("click", closeCaptureComposer);
+  document.getElementById("btn-cc-recapture").addEventListener("click", startCaptureMode);
+  document.getElementById("btn-cc-zoom").addEventListener("click", openDraftLightbox);
+  document.getElementById("cc-content").addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      document.getElementById("capture-comment-form").requestSubmit();
+    }
+  });
+  document.getElementById("cc-remember").addEventListener("change", (e) => {
+    if (!e.target.checked) syncRememberedCredentials("", "", false);
+  });
+
+  document.getElementById("capture-comment-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.captureDraft) return;
+    const errEl = document.getElementById("cc-error");
+    const submitBtn = document.getElementById("cc-submit-btn");
+    errEl.classList.add("hidden");
+
+    const screenKey = document.getElementById("cc-screen").value;
+    const nickname = document.getElementById("cc-nickname").value.trim();
+    const password = document.getElementById("cc-password").value;
+    const remember = document.getElementById("cc-remember").checked;
+    const content = document.getElementById("cc-content").value.trim();
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "캡처 업로드 및 등록 중...";
+
+    try {
+      const data = await postFeedbackPayload({
+        screenKey,
+        nickname,
+        password,
+        content,
+        captureDataUrl: state.captureDraft.dataUrl,
+        regionMeta: state.captureDraft.regionMeta,
+      });
+      syncRememberedCredentials(nickname, password, remember);
+      if (!remember) {
+        document.getElementById("cc-password").value = "";
+      }
+      document.getElementById("cc-content").value = "";
+      closeCaptureComposer();
+      if (data.item) {
+        state.feedbackItems.unshift(data.item);
+        renderFeedbackList();
+      } else {
+        await fetchFeedbackList();
+      }
+      showToast("✓ 선택한 영역 캡처와 의견이 등록되었습니다.");
+    } catch (err) {
+      errEl.textContent = err.message || "의견 등록에 실패했습니다.";
+      errEl.classList.remove("hidden");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "이 영역에 의견 등록";
+    }
+  });
+
+  // Capture lightbox events
+  document.getElementById("btn-close-lightbox").addEventListener("click", closeCaptureLightbox);
+  document.getElementById("capture-lightbox").addEventListener("click", (e) => {
+    if (e.target.id === "capture-lightbox") closeCaptureLightbox();
+  });
+  document.getElementById("lb-remember").addEventListener("change", (e) => {
+    if (!e.target.checked) syncRememberedCredentials("", "", false);
+  });
+  document.getElementById("lb-reply-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.lightboxThreadId) return;
+    const errEl = document.getElementById("lb-error");
+    const submitBtn = document.getElementById("lb-submit-btn");
+    errEl.classList.add("hidden");
+
+    const nickname = document.getElementById("lb-nickname").value.trim();
+    const password = document.getElementById("lb-password").value;
+    const remember = document.getElementById("lb-remember").checked;
+    const content = document.getElementById("lb-reply-content").value.trim();
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "등록 중...";
+    try {
+      const data = await postFeedbackPayload({
+        parentId: state.lightboxThreadId,
+        nickname,
+        password,
+        content,
+      });
+      syncRememberedCredentials(nickname, password, remember);
+      document.getElementById("lb-reply-content").value = "";
+      if (data.item) {
+        state.feedbackItems.unshift(data.item);
+        renderFeedbackList();
+        refreshLightboxThread();
+      } else {
+        await fetchFeedbackList();
+      }
+      showToast("✓ 캡처 영역에 댓글이 등록되었습니다.");
+    } catch (err) {
+      errEl.textContent = err.message || "댓글 등록에 실패했습니다.";
+      errEl.classList.remove("hidden");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "댓글 등록";
+    }
+  });
+
+  // Sync pin overlay positions on scroll/resize
+  window.addEventListener("scroll", renderScreenPins, { passive: true });
+  window.addEventListener("resize", renderScreenPins);
 
   document.getElementById("fb-remember").addEventListener("change", (e) => {
     if (!e.target.checked) {
@@ -2134,22 +3056,12 @@ document.addEventListener("DOMContentLoaded", () => {
     submitBtn.textContent = "등록 중...";
 
     try {
-      const res = await fetch(FEEDBACK_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ screenKey, nickname, password, content }),
+      const data = await postFeedbackPayload({
+        screenKey,
+        nickname,
+        password,
+        content,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        errEl.textContent = data.error || "의견 등록에 실패했습니다.";
-        errEl.classList.remove("hidden");
-        if (res.status === 403) {
-          state.feedbackOpenFlag = false;
-          updateCountdown();
-        }
-        return;
-      }
-
       syncRememberedCredentials(nickname, password, remember);
       if (!remember) {
         document.getElementById("fb-password").value = "";
@@ -2162,8 +3074,8 @@ document.addEventListener("DOMContentLoaded", () => {
         await fetchFeedbackList();
       }
       showToast("✓ 의견이 성공적으로 등록되었습니다.");
-    } catch {
-      errEl.textContent = "네트워크 오류로 의견을 등록하지 못했습니다.";
+    } catch (err) {
+      errEl.textContent = err.message || "네트워크 오류로 의견을 등록하지 못했습니다.";
       errEl.classList.remove("hidden");
     } finally {
       submitBtn.disabled = false;
