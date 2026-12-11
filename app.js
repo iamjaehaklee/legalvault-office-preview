@@ -237,7 +237,7 @@ function persistSavedColPresets(presets) {
 // ==========================================
 const state = {
   activeTab: "matters", // Start directly or keep dashboard? Keep dashboard default for first impression
-  activePersonaId: "u1", // u1: owner, u2: lawyer, u3: staff
+  activePersonaId: "u3", // Default staff perspective (u3: staff, u2: lawyer, u1: owner)
   selectedMatterId: "m1",
   matterQuery: "",
   matterFilter: "all",
@@ -895,6 +895,13 @@ function renderDashboard() {
   const unacked = allHearings.filter((h) => h.changeState !== "confirmed");
   const activeCount = visibleMatters.filter((m) => m.status === "active").length;
   const persona = getActivePersona();
+  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
+  const assignedNames =
+    persona.role === "staff" ? getAssignedLawyerNames(persona.id) : [];
+  const staffSubtitle =
+    persona.role === "staff"
+      ? `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 배정 담당변호사: <strong class="text-slate-200">${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}</strong> · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`
+      : `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`;
 
   return `
     <div class="space-y-6">
@@ -902,7 +909,7 @@ function renderDashboard() {
         <div>
           <h1 class="text-xl font-bold text-white">오늘의 기일 &amp; 사건 현황</h1>
           <p class="text-xs text-slate-400">
-            현재 접속 역할: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(persona.role)}) · 접근 가능 사건 ${visibleMatters.length}/${state.matters.length}건
+            ${staffSubtitle}
           </p>
         </div>
         <div class="flex gap-2">
@@ -917,9 +924,9 @@ function renderDashboard() {
 
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p class="text-xs text-slate-400">접근 가능 진행 사건</p>
+          <p class="text-xs text-slate-400">${persona.role === "staff" ? "담당 배정 진행 사건" : "접근 가능 진행 사건"}</p>
           <p class="mt-1 text-2xl font-bold tabular-nums text-white">${activeCount}건</p>
-          <p class="mt-1 text-[11px] text-emerald-400">사건 단위 RLS 자동 필터링</p>
+          <p class="mt-1 text-[11px] text-emerald-400">${persona.role === "staff" ? "배정 변호사 사건만 자동 필터링" : "사건 단위 RLS 자동 필터링"}</p>
         </div>
         <div class="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
           <p class="text-xs text-amber-300">미확인(Ack 필요) 기일</p>
@@ -1006,23 +1013,24 @@ function renderDashboard() {
 
         <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
           <div class="mb-4 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-white">최근 감사로그 (실시간 체험)</h2>
-            <button type="button" onclick="switchTab('security')" class="text-xs text-emerald-400 hover:underline">권한 매핑 · 보안 로그 →</button>
+            <h2 class="text-sm font-semibold text-white">${persona.role === "staff" ? "최근 보안 · 활동 기록" : "최근 감사로그 (실시간 체험)"}</h2>
+            <button type="button" onclick="switchTab('security')" class="text-xs text-emerald-400 hover:underline">${persona.role === "staff" ? "내 권한 · 보안 현황 →" : "권한 매핑 · 보안 로그 →"}</button>
           </div>
           <div class="space-y-2">
             ${state.auditLogs
               .slice(0, 6)
-              .map(
-                (log) => `
-              <div class="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-xs">
-                <div>
-                  <span class="font-mono font-semibold text-emerald-300">${escapeHtml(log.action)}</span>
-                  <span class="ml-2 text-slate-300">${escapeHtml(log.target)}</span>
+              .map((log) => {
+                const meta = getAuditActionMeta(log.action);
+                return `
+              <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-xs">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
+                  <span class="truncate text-slate-300">${escapeHtml(log.target)}</span>
                 </div>
-                <span class="text-[11px] text-slate-500">${escapeHtml(log.actor)} · ${escapeHtml(log.time)}</span>
+                <span class="shrink-0 text-[11px] text-slate-500">${escapeHtml(log.actor)} · ${escapeHtml(log.time)}</span>
               </div>
-            `
-              )
+            `;
+              })
               .join("")}
           </div>
         </section>
@@ -1459,6 +1467,9 @@ function patchMattersWorkspace() {
 
 function renderMatters() {
   const persona = getActivePersona();
+  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
+  const assignedNames =
+    persona.role === "staff" ? getAssignedLawyerNames(persona.id) : [];
   const visible = getVisibleMatters();
   const lawyers = [...new Set(visible.map((m) => m.handlingLawyer).filter(Boolean))].sort();
   const filters = [
@@ -1479,7 +1490,11 @@ function renderMatters() {
             <span id="matters-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300"></span>
           </div>
           <p class="mt-0.5 text-xs text-slate-400">
-            열 제목 클릭 필터 · <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> 권한 · 보기/편집(엑셀 직접 입력 · 구분자 인식) · 행 클릭 시 상세 모달
+            ${
+              persona.role === "staff"
+                ? `<strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)} · 배정: ${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}) · 미배정 사건 자동 숨김`
+                : `<strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) 권한`
+            } · 열 제목 클릭 필터 · 보기/편집 · 행 클릭 시 상세 모달
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -1772,6 +1787,8 @@ function renderMatterDetail() {
 }
 
 function renderClients() {
+  const persona = getActivePersona();
+  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
   const rows = getFilteredClients();
   const edit = state.clientEditMode;
   const activeColFilterCount = Object.values(state.clientColFilters).filter(Array.isArray).length;
@@ -1787,7 +1804,7 @@ function renderClients() {
             <span id="clients-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">${rows.length} / ${state.clients.length}명</span>
           </div>
           <p class="mt-0.5 text-xs text-slate-400">
-            열 제목 클릭 필터 · 보기/편집(엑셀 직접 입력 · 구분자 인식) · 행 클릭 시 상세 모달
+            <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · PII 복호화 시 감사로그 자동 기록 · 열 제목 클릭 필터 · 행 클릭 시 상세 모달
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -2106,6 +2123,13 @@ function getAuditActionMeta(action) {
   );
 }
 
+function getAssignedLawyerNames(staffId) {
+  const mapped = state.staffLawyerMap[staffId] || [];
+  return mapped
+    .map((id) => state.teamUsers.find((u) => u.id === id)?.name)
+    .filter(Boolean);
+}
+
 function getUserAccessibleMatters(user) {
   if (!user || user.status !== "active") return [];
   if (user.role === "owner") return state.matters;
@@ -2122,6 +2146,11 @@ function getUserAccessibleMatters(user) {
 }
 
 function renderSecurity() {
+  const persona = getActivePersona();
+  const isOwner = persona.role === "owner";
+  const isStaff = persona.role === "staff";
+  const isReadOnly = !isOwner;
+  const personaMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
   const staffList = state.teamUsers.filter((u) => u.role === "staff");
   const lawyerList = state.teamUsers.filter((u) => u.role === "owner" || u.role === "lawyer");
   const totalUsers = state.teamUsers.length;
@@ -2129,13 +2158,17 @@ function renderSecurity() {
   const suspendedUsersCount = totalUsers - activeUsersCount;
   const mfaEnabledCount = state.teamUsers.filter((u) => Boolean(u.mfa)).length;
   const totalMattersCount = state.matters.length;
-  const primaryStaff = staffList[0] || null;
+  const primaryStaff = isStaff
+    ? persona
+    : staffList[0] || null;
   const primaryStaffMappedCount = primaryStaff
     ? (state.staffLawyerMap[primaryStaff.id] || []).length
     : 0;
   const primaryStaffMattersCount = primaryStaff
     ? getUserAccessibleMatters(primaryStaff).length
     : 0;
+  const myAccessibleCount = getUserAccessibleMatters(persona).length;
+  const myAssignedLawyerNames = isStaff ? getAssignedLawyerNames(persona.id) : [];
 
   const auditFilterTabs = [
     { key: "all", label: "전체" },
@@ -2150,71 +2183,164 @@ function renderSecurity() {
     return getAuditActionMeta(log.action).category === state.securityAuditFilter;
   });
 
+  const staffVisibleList = isStaff ? [persona] : staffList;
+
   return `
     <div class="space-y-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 class="text-xl font-bold text-white">보안 · 권한 관리</h1>
+          <h1 class="text-xl font-bold text-white">
+            ${isStaff ? "내 권한 · 보안 현황" : "보안 · 권한 관리"}
+          </h1>
           <p class="mt-1 text-xs text-slate-400">
-            누가 어떤 사건을 볼 수 있는지 설정하고, 퇴사 시 즉시 접속을 차단하며 모든 열람 이력을 보관합니다.
+            ${
+              isStaff
+                ? `${escapeHtml(persona.name)}(송무직원)에게 부여된 사건 열람 범위와 계정 보안·열람 기록을 확인합니다.`
+                : "누가 어떤 사건을 볼 수 있는지 설정하고, 퇴사 시 즉시 접속을 차단하며 모든 열람 이력을 보관합니다."
+            }
           </p>
         </div>
-        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-          DB 행 단위 접근 통제(RLS) 적용 중
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+          ${
+            isOwner
+              ? `<button type="button" onclick="switchPersona('u3')" class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20">
+                  ↩ 송무직원(박송무 과장) 시점으로 돌아가기
+                </button>`
+              : ""
+          }
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            DB 행 단위 접근 통제(RLS) 적용 중
+          </span>
+        </div>
       </div>
 
+      ${
+        isReadOnly
+          ? `<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3">
+              <div class="space-y-0.5">
+                <p class="text-xs font-semibold text-amber-200">
+                  ${
+                    isStaff
+                      ? `현재 송무직원(${escapeHtml(persona.name)}) 시점으로 보고 있습니다.`
+                      : `현재 ${escapeHtml(personaMeta.label)}(${escapeHtml(persona.name)}) 시점으로 보고 있습니다.`
+                  }
+                </p>
+                <p class="text-[11px] text-amber-100/80">
+                  본인의 열람 허용 범위와 보안 상태를 확인할 수 있으며, 권한 변경·퇴사자 차단은 대표변호사(관리자)만 실행할 수 있습니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onclick="switchPersona('u1')"
+                class="shrink-0 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30"
+              >
+                대표변호사(관리자) 시점으로 전환해 변경 체험 →
+              </button>
+            </div>`
+          : ""
+      }
+
       <!-- 1. Security Summary KPI Cards -->
-      <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border ${
-          suspendedUsersCount > 0
-            ? "border-rose-500/40 bg-rose-950/20"
-            : "border-slate-800 bg-slate-900/70"
-        } p-4">
-          <p class="text-[11px] font-medium text-slate-400">활성 구성원</p>
-          <p class="mt-1.5 text-lg font-bold ${
-            suspendedUsersCount > 0 ? "text-rose-300" : "text-white"
-          } tabular-nums">
-            활성 ${activeUsersCount} / 전체 ${totalUsers}명
-          </p>
-          <p class="mt-1 text-[11px] ${
-            suspendedUsersCount > 0 ? "text-rose-300" : "text-emerald-400"
-          }">
-            ${suspendedUsersCount > 0 ? `차단된 계정 ${suspendedUsersCount}명 있음` : "모든 구성원 정상 접속 가능"}
-          </p>
-        </div>
+      ${
+        isStaff
+          ? `<section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div class="rounded-2xl border ${
+                persona.status === "active"
+                  ? "border-slate-800 bg-slate-900/70"
+                  : "border-rose-500/40 bg-rose-950/20"
+              } p-4">
+                <p class="text-[11px] font-medium text-slate-400">내 계정 상태</p>
+                <p class="mt-1.5 text-lg font-bold ${
+                  persona.status === "active" ? "text-emerald-300" : "text-rose-300"
+                } tabular-nums">
+                  ${persona.status === "active" ? "정상 활성" : "접속 차단됨"}
+                </p>
+                <p class="mt-1 text-[11px] text-slate-300 tabular-nums">
+                  송무직원 · 사건 ${myAccessibleCount}/${totalMattersCount}건 열람
+                </p>
+              </div>
 
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <p class="text-[11px] font-medium text-slate-400">직원 권한 배정</p>
-          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
-            변호사 ${primaryStaffMappedCount}/${lawyerList.length}명
-          </p>
-          <p class="mt-1 text-[11px] text-amber-300 tabular-nums">
-            ${primaryStaff ? `${escapeHtml(primaryStaff.name)} · 사건 ${primaryStaffMattersCount}/${totalMattersCount}건 열람` : "배정 대기"}
-          </p>
-        </div>
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">내 배정 담당변호사</p>
+                <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+                  ${primaryStaffMappedCount} / ${lawyerList.length}명
+                </p>
+                <p class="mt-1 text-[11px] text-amber-300">
+                  ${myAssignedLawyerNames.length ? escapeHtml(myAssignedLawyerNames.join(", ")) : "배정된 변호사 없음"}
+                </p>
+              </div>
 
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <p class="text-[11px] font-medium text-slate-400">2차 인증 보호</p>
-          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
-            ${mfaEnabledCount === totalUsers ? "전원 보호 중" : `${mfaEnabledCount}/${totalUsers}명`}
-          </p>
-          <p class="mt-1 text-[11px] text-emerald-400">
-            TOTP · Passkey 인증 (${mfaEnabledCount}/${totalUsers}명)
-          </p>
-        </div>
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">내 2차 인증 보호</p>
+                <p class="mt-1.5 text-lg font-bold text-white">
+                  ${escapeHtml(persona.mfa)}
+                </p>
+                <p class="mt-1 text-[11px] text-emerald-400">
+                  로그인 2차 인증 활성 중
+                </p>
+              </div>
 
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
-          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
-            AES-256 보호
-          </p>
-          <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
-            위변조 방지 기록 ${state.auditLogs.length}건 보관 중
-          </p>
-        </div>
-      </section>
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
+                <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+                  AES-256 보호
+                </p>
+                <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
+                  위변조 방지 기록 ${state.auditLogs.length}건 보관 중
+                </p>
+              </div>
+            </section>`
+          : `<section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div class="rounded-2xl border ${
+                suspendedUsersCount > 0
+                  ? "border-rose-500/40 bg-rose-950/20"
+                  : "border-slate-800 bg-slate-900/70"
+              } p-4">
+                <p class="text-[11px] font-medium text-slate-400">활성 구성원</p>
+                <p class="mt-1.5 text-lg font-bold ${
+                  suspendedUsersCount > 0 ? "text-rose-300" : "text-white"
+                } tabular-nums">
+                  활성 ${activeUsersCount} / 전체 ${totalUsers}명
+                </p>
+                <p class="mt-1 text-[11px] ${
+                  suspendedUsersCount > 0 ? "text-rose-300" : "text-emerald-400"
+                }">
+                  ${suspendedUsersCount > 0 ? `차단된 계정 ${suspendedUsersCount}명 있음` : "모든 구성원 정상 접속 가능"}
+                </p>
+              </div>
+
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">직원 권한 배정</p>
+                <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+                  변호사 ${primaryStaffMappedCount}/${lawyerList.length}명
+                </p>
+                <p class="mt-1 text-[11px] text-amber-300 tabular-nums">
+                  ${primaryStaff ? `${escapeHtml(primaryStaff.name)} · 사건 ${primaryStaffMattersCount}/${totalMattersCount}건 열람` : "배정 대기"}
+                </p>
+              </div>
+
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">2차 인증 보호</p>
+                <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+                  ${mfaEnabledCount === totalUsers ? "전원 보호 중" : `${mfaEnabledCount}/${totalUsers}명`}
+                </p>
+                <p class="mt-1 text-[11px] text-emerald-400">
+                  TOTP · Passkey 인증 (${mfaEnabledCount}/${totalUsers}명)
+                </p>
+              </div>
+
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
+                <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+                  AES-256 보호
+                </p>
+                <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
+                  위변조 방지 기록 ${state.auditLogs.length}건 보관 중
+                </p>
+              </div>
+            </section>`
+      }
 
       <!-- 2. Role Default Access Guide -->
       <section class="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
@@ -2227,11 +2353,22 @@ function renderSecurity() {
           </span>
         </div>
         <div class="grid gap-3 md:grid-cols-3">
-          <div class="rounded-xl border border-emerald-500/25 bg-slate-950/75 p-3.5">
-            <div class="flex items-center justify-between">
-              <span class="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                대표변호사
-              </span>
+          <div class="rounded-xl border ${
+            persona.role === "owner"
+              ? "border-emerald-400/70 bg-emerald-500/10"
+              : "border-emerald-500/25 bg-slate-950/75"
+          } p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  대표변호사
+                </span>
+                ${
+                  persona.role === "owner"
+                    ? `<span class="rounded bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">현재 내 역할</span>`
+                    : ""
+                }
+              </div>
               <span class="text-[11px] text-emerald-400">전체 사건 열람</span>
             </div>
             <p class="mt-2 text-xs leading-relaxed text-slate-300">
@@ -2239,11 +2376,22 @@ function renderSecurity() {
             </p>
           </div>
 
-          <div class="rounded-xl border border-sky-500/25 bg-slate-950/75 p-3.5">
-            <div class="flex items-center justify-between">
-              <span class="rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
-                소속변호사
-              </span>
+          <div class="rounded-xl border ${
+            persona.role === "lawyer"
+              ? "border-sky-400/70 bg-sky-500/10"
+              : "border-sky-500/25 bg-slate-950/75"
+          } p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+                  소속변호사
+                </span>
+                ${
+                  persona.role === "lawyer"
+                    ? `<span class="rounded bg-sky-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">현재 내 역할</span>`
+                    : ""
+                }
+              </div>
               <span class="text-[11px] text-sky-300">본인 사건만</span>
             </div>
             <p class="mt-2 text-xs leading-relaxed text-slate-300">
@@ -2251,11 +2399,22 @@ function renderSecurity() {
             </p>
           </div>
 
-          <div class="rounded-xl border border-amber-500/25 bg-slate-950/75 p-3.5">
-            <div class="flex items-center justify-between">
-              <span class="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                송무 · 행정 직원
-              </span>
+          <div class="rounded-xl border ${
+            isStaff
+              ? "border-amber-400/70 bg-amber-500/10"
+              : "border-amber-500/25 bg-slate-950/75"
+          } p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                  송무 · 행정 직원
+                </span>
+                ${
+                  isStaff
+                    ? `<span class="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">현재 내 역할</span>`
+                    : ""
+                }
+              </div>
               <span class="text-[11px] text-amber-300">허용 변호사 사건만</span>
             </div>
             <p class="mt-2 text-xs leading-relaxed text-slate-300">
@@ -2270,16 +2429,27 @@ function renderSecurity() {
         <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-white">
-              직원 ↔ 담당 변호사 권한 매핑 (누구의 사건을 볼 수 있나요?)
+              ${isStaff ? "내 담당 변호사 및 열람 가능 사건 (조회 전용)" : "직원 ↔ 담당 변호사 권한 매핑 (누구의 사건을 볼 수 있나요?)"}
             </h2>
             <p class="mt-0.5 text-xs text-slate-400">
-              변호사 스위치를 켜거나 끄면 해당 직원이 열람 가능한 사건 목록이 즉시 바뀝니다.
+              ${
+                isStaff
+                  ? "대표변호사가 배정한 담당 변호사의 사건·기일만 열람 가능하며, 미배정 변호사의 사건은 자동으로 차단됩니다."
+                  : "변호사 스위치를 켜거나 끄면 해당 직원이 열람 가능한 사건 목록이 즉시 바뀝니다."
+              }
             </p>
+          </div>
+          <div class="flex items-center gap-2">
+            ${
+              isReadOnly
+                ? `<span class="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300">조회 전용 · 대표변호사만 변경 가능</span>`
+                : ""
+            }
           </div>
         </div>
 
         <div class="space-y-4">
-          ${staffList
+          ${staffVisibleList
             .map((staff) => {
               const mapped = state.staffLawyerMap[staff.id] || [];
               const accessibleMatters = getUserAccessibleMatters(staff);
@@ -2304,7 +2474,11 @@ function renderSecurity() {
                     </div>
 
                     ${
-                      isViewingAsStaff
+                      isStaff
+                        ? `<button type="button" onclick="switchTab('matters')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25">
+                            사건 목록 바로가기 →
+                          </button>`
+                        : isViewingAsStaff
                         ? `<button type="button" onclick="previewPersonaMatters('u1')" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700">
                             ↩ 대표변호사 시점으로 돌아가기
                           </button>`
@@ -2326,13 +2500,14 @@ function renderSecurity() {
                         return `
                           <button
                             type="button"
+                            ${isReadOnly ? "disabled" : ""}
                             onclick="toggleStaffLawyerMap('${staff.id}', '${lawyer.id}')"
                             aria-pressed="${active ? "true" : "false"}"
-                            class="flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                            class="flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition disabled:cursor-default ${
                               active
-                                ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
-                                : "border-slate-800 bg-slate-900/70 hover:border-slate-700"
-                            }"
+                                ? "border-emerald-500/50 bg-emerald-500/10"
+                                : "border-slate-800 bg-slate-900/70 opacity-85"
+                            } ${isOwner ? (active ? "hover:bg-emerald-500/15" : "hover:border-slate-700") : ""}"
                           >
                             <div class="min-w-0">
                               <div class="flex items-center gap-1.5">
@@ -2368,13 +2543,17 @@ function renderSecurity() {
                   <div class="mt-3 rounded-xl border border-slate-800/80 bg-slate-900/55 p-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span class="font-semibold text-slate-300">
-                        현재 설정으로 ${escapeHtml(staff.name)}에게 보이는 사건 (${accessibleMatters.length}건)
+                        ${
+                          isStaff
+                            ? `현재 내가 열람 가능한 사건 (${accessibleMatters.length}건)`
+                            : `현재 설정으로 ${escapeHtml(staff.name)}에게 보이는 사건 (${accessibleMatters.length}건)`
+                        }
                       </span>
                       <span class="text-slate-400 tabular-nums">
                         ${
                           isSuspended
                             ? "계정 정지 상태여서 모든 사건 열람이 차단되어 있습니다."
-                            : `미배정 차단 사건 ${blockedMattersCount}건은 목록·검색에서 완전히 숨겨집니다.`
+                            : `미배정 변호사의 사건 ${blockedMattersCount}건은 목록·검색에서 자동으로 숨겨집니다.`
                         }
                       </span>
                     </div>
@@ -2398,7 +2577,7 @@ function renderSecurity() {
                             ${
                               isSuspended
                                 ? "계정이 즉시 차단되어 열람 가능한 사건이 없습니다."
-                                : "허용된 담당 변호사가 없어 열람 가능한 사건이 없습니다. 위 변호사 스위치를 켜 주세요."
+                                : "허용된 담당 변호사가 없어 열람 가능한 사건이 없습니다."
                             }
                           </p>`
                     }
@@ -2414,9 +2593,15 @@ function renderSecurity() {
       <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-semibold text-white">구성원 계정 보안 &amp; 퇴사자 즉시 차단</h2>
+            <h2 class="text-sm font-semibold text-white">
+              ${isReadOnly ? "사무소 구성원 보안 현황 (조회 전용)" : "구성원 계정 보안 & 퇴사자 즉시 차단"}
+            </h2>
             <p class="mt-0.5 text-xs text-slate-400">
-              퇴사·분실·보안 사고 시 ‘즉시 접속 차단’을 누르면 모든 기기 로그인이 즉시 끊기고 사건·고객 열람이 막힙니다.
+              ${
+                isReadOnly
+                  ? "본인 계정의 보안 상태와 구성원별 접근 범위를 확인할 수 있습니다. 계정 정지/복구는 대표변호사 전용입니다."
+                  : "퇴사·분실·보안 사고 시 ‘즉시 접속 차단’을 누르면 모든 기기 로그인이 즉시 끊기고 사건·고객 열람이 막힙니다."
+              }
             </p>
           </div>
         </div>
@@ -2434,12 +2619,16 @@ function renderSecurity() {
                   : u.role === "lawyer"
                   ? `본인 담당 ${accessibleCount}건`
                   : `배정 사건 ${accessibleCount}건`;
-              const isConfirming = state.killSwitchConfirmId === u.id && u.status === "active";
+              const isConfirming =
+                isOwner && state.killSwitchConfirmId === u.id && u.status === "active";
+              const isSelf = u.id === persona.id;
 
               return `
                 <div class="rounded-xl border ${
                   u.status === "active"
-                    ? "border-slate-800 bg-slate-950/75"
+                    ? isSelf
+                      ? "border-emerald-500/40 bg-emerald-950/15"
+                      : "border-slate-800 bg-slate-950/75"
                     : "border-rose-500/40 bg-rose-950/20"
                 } px-4 py-3">
                   <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2466,11 +2655,13 @@ function renderSecurity() {
                     </div>
 
                     ${
-                      u.role !== "owner"
+                      isSelf
+                        ? `<span class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">현재 로그인 계정 (본인)</span>`
+                        : isOwner
                         ? u.status === "active"
                           ? `<button type="button" onclick="requestUserKillSwitch('${u.id}')" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20">⚡ 즉시 접속 차단</button>`
                           : `<button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">접속 복구</button>`
-                        : `<span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] text-slate-300">대표변호사 (본인)</span>`
+                        : `<span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] text-slate-400">대표변호사 전용</span>`
                     }
                   </div>
 
@@ -3765,7 +3956,21 @@ window.toggleRevealAllPii = function () {
   renderApp();
 };
 
+window.switchPersona = function (userId) {
+  const persona = state.teamUsers.find((u) => u.id === userId);
+  if (!persona) return;
+  state.activePersonaId = userId;
+  state.killSwitchConfirmId = null;
+  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
+  showToast(`${persona.name} (${roleMeta.label}) 시점으로 전환했습니다.`);
+  renderApp();
+};
+
 window.toggleStaffLawyerMap = function (staffId, lawyerId) {
+  if (getActivePersona().role !== "owner") {
+    showToast("권한 변경은 대표변호사(관리자)만 실행할 수 있습니다.");
+    return;
+  }
   const current = state.staffLawyerMap[staffId] || [];
   const exists = current.includes(lawyerId);
   state.staffLawyerMap[staffId] = exists
@@ -3786,6 +3991,10 @@ window.toggleStaffLawyerMap = function (staffId, lawyerId) {
 };
 
 window.toggleUserKillSwitch = function (userId) {
+  if (getActivePersona().role !== "owner") {
+    showToast("계정 차단 및 복구는 대표변호사(관리자)만 실행할 수 있습니다.");
+    return;
+  }
   const u = state.teamUsers.find((x) => x.id === userId);
   if (!u) return;
   u.status = u.status === "active" ? "suspended" : "active";
@@ -3803,6 +4012,10 @@ window.toggleUserKillSwitch = function (userId) {
 };
 
 window.requestUserKillSwitch = function (userId) {
+  if (getActivePersona().role !== "owner") {
+    showToast("계정 차단 및 복구는 대표변호사(관리자)만 실행할 수 있습니다.");
+    return;
+  }
   state.killSwitchConfirmId = userId;
   renderApp();
 };
