@@ -4,23 +4,13 @@ const DEADLINE_ISO = "2026-12-11T18:00:00+09:00";
 const DEADLINE_MS = Date.parse(DEADLINE_ISO);
 const REMEMBER_STORAGE_KEY = "lv_preview_remember";
 
-const CHOSUNG_LIST = [
-  "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ",
-  "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
-];
-
-function extractChosung(input) {
-  let out = "";
-  for (const ch of String(input || "").trim()) {
-    const code = ch.charCodeAt(0);
-    if (code >= 0xac00 && code <= 0xd7a3) {
-      out += CHOSUNG_LIST[Math.floor((code - 0xac00) / 588)] || "";
-    } else if (/^[ㄱ-ㅎa-z0-9]$/i.test(ch)) {
-      out += ch.toLowerCase();
-    }
-  }
-  return out;
-}
+const {
+  extractChosung,
+  isImeComposing: isImeComposingEvent,
+  matchKoreanQuery,
+  matchesAnyField,
+  highlightMatchHtml: sharedHighlightMatchHtml,
+} = window.KoreanSearch;
 
 const COURT_ALIASES = [
   { code: "210", name: "서울중앙지방법원", keys: ["서울중앙지방법원", "서울중앙지법", "서울중앙"] },
@@ -67,80 +57,7 @@ function escapeHtml(str) {
 }
 
 function highlightMatchHtml(rawText, rawQuery) {
-  const str = String(rawText ?? "");
-  const q = String(rawQuery ?? "").trim();
-  if (!str || !q) return escapeHtml(str);
-
-  const lowerStr = str.toLowerCase();
-  const lowerQ = q.toLowerCase();
-  const ranges = [];
-
-  // 1. Direct case-insensitive substring matches
-  let idx = lowerStr.indexOf(lowerQ);
-  while (idx !== -1) {
-    ranges.push([idx, idx + lowerQ.length]);
-    idx = lowerStr.indexOf(lowerQ, idx + lowerQ.length);
-  }
-
-  // 2. Pure Korean chosung (initial consonant) match mapping
-  if (ranges.length === 0 && /^[ㄱ-ㅎ]+$/.test(q)) {
-    const chosungChars = [];
-    const origIdxMap = [];
-    for (let i = 0; i < str.length; i++) {
-      const code = str.charCodeAt(i);
-      if (code >= 0xac00 && code <= 0xd7a3) {
-        chosungChars.push(CHOSUNG_LIST[Math.floor((code - 0xac00) / 588)] || "");
-        origIdxMap.push(i);
-      } else if (/^[ㄱ-ㅎa-z0-9]$/i.test(str[i])) {
-        chosungChars.push(str[i].toLowerCase());
-        origIdxMap.push(i);
-      }
-    }
-    const choStr = chosungChars.join("");
-    let pos = choStr.indexOf(q);
-    while (pos !== -1) {
-      const startOrig = origIdxMap[pos];
-      const endOrig = origIdxMap[pos + q.length - 1] + 1;
-      ranges.push([startOrig, endOrig]);
-      pos = choStr.indexOf(q, pos + q.length);
-    }
-  }
-
-  // 3. Space/hyphen-insensitive match (case numbers, phone numbers)
-  if (ranges.length === 0) {
-    const compactQ = lowerQ.replace(/[\s-]+/g, "");
-    if (compactQ.length >= 2) {
-      let compactStr = "";
-      const compactMap = [];
-      for (let i = 0; i < lowerStr.length; i++) {
-        if (!/[\s-]/.test(lowerStr[i])) {
-          compactStr += lowerStr[i];
-          compactMap.push(i);
-        }
-      }
-      let cPos = compactStr.indexOf(compactQ);
-      while (cPos !== -1) {
-        const startOrig = compactMap[cPos];
-        const endOrig = compactMap[cPos + compactQ.length - 1] + 1;
-        ranges.push([startOrig, endOrig]);
-        cPos = compactStr.indexOf(compactQ, cPos + compactQ.length);
-      }
-    }
-  }
-
-  if (ranges.length === 0) return escapeHtml(str);
-
-  ranges.sort((a, b) => a[0] - b[0]);
-  let out = "";
-  let cursor = 0;
-  for (const [start, end] of ranges) {
-    if (start < cursor) continue;
-    if (start > cursor) out += escapeHtml(str.slice(cursor, start));
-    out += `<mark class="lv-search-mark">${escapeHtml(str.slice(start, end))}</mark>`;
-    cursor = end;
-  }
-  if (cursor < str.length) out += escapeHtml(str.slice(cursor));
-  return out;
+  return sharedHighlightMatchHtml(rawText, rawQuery, escapeHtml);
 }
 
 const EMPTY_SORT_TOKENS = new Set(["", "-", "(없음)", "(기일 없음)", "(미지정)", "(배정 없음)"]);
@@ -866,9 +783,9 @@ function getVisibleMatters() {
   return [];
 }
 
-function buildSearchIndex(m) {
+function buildSearchFields(m) {
   const partyText = m.parties.map((p) => `${p.name} ${p.position || ""}`).join(" ");
-  const full = [
+  return [
     m.caseNo,
     m.title,
     m.courtName,
@@ -885,11 +802,14 @@ function buildSearchIndex(m) {
     m.resultNote,
     m.spare1,
     m.spare2,
+    m.memo,
     partyText,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
+  ].filter(Boolean);
+}
+
+function buildSearchIndex(m) {
+  const full = buildSearchFields(m).join(" ").toLowerCase();
+  const partyText = m.parties.map((p) => `${p.name} ${p.position || ""}`).join(" ");
   return {
     full,
     compact: full.replace(/[\s-]+/g, ""),
@@ -1003,8 +923,7 @@ function getAuditColValue(log, colKey) {
 }
 
 function getFilteredAuditLogs() {
-  const q = state.securityAuditQuery.trim().toLowerCase();
-  const qCho = extractChosung(state.securityAuditQuery);
+  const q = state.securityAuditQuery.trim();
   const activeColFilterKeys = Object.entries(state.auditColFilters)
     .filter(([, vals]) => Array.isArray(vals))
     .map(([k]) => k);
@@ -1020,10 +939,8 @@ function getFilteredAuditLogs() {
         return false;
       }
     }
-    if (q) {
-      const hay = `${meta.label} ${log.action} ${log.target} ${log.actor} ${log.time}`.toLowerCase();
-      const hayCho = extractChosung(`${meta.label} ${log.target} ${log.actor}`);
-      if (!hay.includes(q) && !(qCho && hayCho.includes(qCho))) return false;
+    if (q && !matchesAnyField([meta.label, log.action, log.target, log.actor, log.time], q)) {
+      return false;
     }
     return true;
   });
@@ -1042,9 +959,7 @@ function getFilteredAuditLogs() {
 
 function getFilteredMatters() {
   const visible = getVisibleMatters();
-  const q = state.matterQuery.trim().toLowerCase();
-  const qCompact = q.replace(/[\s-]+/g, "");
-  const qCho = extractChosung(state.matterQuery);
+  const q = state.matterQuery.trim();
   const now = Date.now();
   const weekLimit = now + 7 * 24 * 60 * 60 * 1000;
   const activeColFilterKeys = Object.entries(state.matterColFilters)
@@ -1070,11 +985,8 @@ function getFilteredMatters() {
       }
     }
 
-    if (q) {
-      const idx = buildSearchIndex(m);
-      const textHit = idx.full.includes(q) || idx.compact.includes(qCompact);
-      const choHit = qCho.length > 0 && idx.chosung.includes(qCho);
-      if (!textHit && !choHit) return false;
+    if (q && !matchesAnyField(buildSearchFields(m), q)) {
+      return false;
     }
     return true;
   });
@@ -1101,8 +1013,6 @@ function getFilteredMatters() {
 
 function getFilteredClients() {
   const q = state.clientQuery.trim();
-  const qNorm = q.toLowerCase();
-  const qCho = extractChosung(q);
   const activeColFilterKeys = Object.entries(state.clientColFilters)
     .filter(([, vals]) => Array.isArray(vals))
     .map(([k]) => k);
@@ -1119,23 +1029,22 @@ function getFilteredClients() {
       return String(c.phone || "").replace(/\D/g, "").endsWith(q);
     }
     const linked = getClientLinkedMatters(c);
-    const linkedText = linked.map((m) => `${m.caseNo} ${m.title}`).join(" ").toLowerCase();
     const assignedLawyer = getClientAssignedLawyerLabel(c);
-    const fullText = [
-      c.name,
-      assignedLawyer,
-      linkedText,
-      c.email,
-      c.address,
-      c.companyOrTitle,
-      c.memo,
-      c.phoneMasked,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    const choText = extractChosung(`${c.name} ${assignedLawyer} ${c.address || ""} ${c.companyOrTitle || ""} ${linked.map((m) => m.title).join(" ")}`);
-    return fullText.includes(qNorm) || (qCho.length > 0 && choText.includes(qCho));
+    const isRevealed = Boolean(state.revealedClients[c.id]);
+    return matchesAnyField(
+      [
+        c.name,
+        assignedLawyer,
+        c.email,
+        c.address,
+        c.companyOrTitle,
+        c.memo,
+        c.phoneMasked,
+        isRevealed ? c.phone : "",
+        ...linked.flatMap((m) => [m.caseNo, m.title]),
+      ],
+      q
+    );
   });
 
   if (state.clientColSort) {
@@ -1202,21 +1111,13 @@ function renderNav() {
 function renderDashboardBodyHtml() {
   const visibleMatters = getVisibleMatters();
   const dq = state.dashboardQuery.trim();
-  const dqNorm = dq.toLowerCase();
-  const dqCho = extractChosung(dq);
-  const allHearings = getAllHearings().filter((h) => {
-    if (!dqNorm) return true;
-    const text = `${h.caseNo} ${h.hearingType} ${h.courtName} ${h.courtroom || ""} ${h.matterTitle}`.toLowerCase();
-    const cho = extractChosung(`${h.matterTitle} ${h.hearingType} ${h.courtName}`);
-    return text.includes(dqNorm) || (dqCho && cho.includes(dqCho));
-  });
+  const allHearings = getAllHearings().filter((h) =>
+    matchesAnyField([h.caseNo, h.hearingType, h.courtName, h.courtroom, h.matterTitle], dq)
+  );
   const recentAuditItems = state.auditLogs
     .filter((log) => {
-      if (!dqNorm) return true;
       const meta = getAuditActionMeta(log.action);
-      const text = `${meta.label} ${log.action} ${log.target} ${log.actor}`.toLowerCase();
-      const cho = extractChosung(`${meta.label} ${log.target} ${log.actor}`);
-      return text.includes(dqNorm) || (dqCho && cho.includes(dqCho));
+      return matchesAnyField([meta.label, log.action, log.target, log.actor, log.time], dq);
     })
     .slice(0, 6);
   const unacked = getAllHearings().filter((h) => h.changeState !== "confirmed");
@@ -1949,7 +1850,7 @@ function renderMatters() {
                     <div class="mt-3 border-t border-slate-800 pt-2.5">
                       <p class="mb-1.5 text-[11px] text-slate-400">선택 결과를 버튼으로 저장</p>
                       <div class="flex gap-1.5">
-                        <input id="col-preset-name-input" type="text" placeholder="예: 기일·담당자 중심" onkeydown="if(event.key==='Enter'){event.preventDefault();saveCurrentColPreset();}" class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white outline-none focus:border-emerald-500" />
+                        <input id="col-preset-name-input" type="text" placeholder="예: 기일·담당자 중심" onkeydown="if(!window.KoreanSearch.isImeComposing(event)&&event.key==='Enter'){event.preventDefault();saveCurrentColPreset();}" class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white outline-none focus:border-emerald-500" />
                         <button type="button" onclick="saveCurrentColPreset()" class="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">저장</button>
                       </div>
                     </div>
@@ -3628,6 +3529,7 @@ window.deleteSavedColPreset = function (id) {
 };
 
 window.handleExcelCellKey = function (e) {
+  if (isImeComposingEvent(e)) return;
   if (e.key === "Enter") {
     e.preventDefault();
     e.target.blur();
@@ -4076,9 +3978,9 @@ function renderColFilterOptionsHtml() {
   if (!state.openColFilter) return "";
   const { tableKind, colKey, search, draftSet } = state.openColFilter;
   const { options } = getColOptionsAndMeta(tableKind, colKey);
-  const q = String(search || "").trim().toLowerCase();
+  const q = String(search || "").trim();
   const visibleOpts = q
-    ? options.filter((o) => o.value.toLowerCase().includes(q))
+    ? options.filter((o) => matchKoreanQuery(o.value, q))
     : options;
 
   return visibleOpts.length === 0
@@ -4126,7 +4028,7 @@ function renderColFilterPopover() {
       id="col-filter-search-input"
       value="${escapeHtml(search || "")}"
       oninput="updateColFilterSearch(this.value)"
-      placeholder="항목 검색..."
+      placeholder="항목 검색 (초성 지원)..."
       class="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-500"
     />
     <div class="mb-1.5 flex items-center justify-between text-[11px]">
@@ -4851,17 +4753,11 @@ function runDemoSearch(raw) {
   }
 
   const compact = q.replace(/[\s-]+/g, "").toLowerCase();
-  const qNorm = q.toLowerCase();
-  const qCho = extractChosung(q);
   const hits = [];
 
   for (const m of getVisibleMatters()) {
-    const idx = buildSearchIndex(m);
-    const hit =
-      idx.full.includes(qNorm) ||
-      idx.compact.includes(compact) ||
-      (qCho && idx.chosung.includes(qCho));
-    if (hit) {
+    const fields = buildSearchFields(m);
+    if (matchesAnyField(fields, q)) {
       hits.push({
         type: "matter",
         id: m.id,
@@ -4875,10 +4771,19 @@ function runDemoSearch(raw) {
   for (const c of state.clients) {
     const isPhone = /^\d{4}$/.test(q) && c.phone.replace(/\D/g, "").endsWith(q);
     const assignedLawyer = getClientAssignedLawyerLabel(c);
-    const extraHay = `${c.name} ${assignedLawyer} ${c.email || ""} ${c.address || ""} ${c.companyOrTitle || ""} ${c.memo || ""}`.toLowerCase();
-    const isText =
-      extraHay.includes(qNorm) ||
-      (qCho && extractChosung(`${c.name} ${assignedLawyer} ${c.address || ""}`).includes(qCho));
+    const linked = getClientLinkedMatters(c);
+    const isText = matchesAnyField(
+      [
+        c.name,
+        assignedLawyer,
+        c.email,
+        c.address,
+        c.companyOrTitle,
+        c.memo,
+        ...linked.flatMap((m) => [m.caseNo, m.title]),
+      ],
+      q
+    );
     if (isPhone || isText) {
       hits.push({
         type: "client",
@@ -5838,6 +5743,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   window.addEventListener("keydown", (e) => {
+    if (isImeComposingEvent(e)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       window.openSearchModal();
