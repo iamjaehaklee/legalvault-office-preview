@@ -9,7 +9,7 @@
       defer
       src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js"
     ></script>
-    <link rel="stylesheet" href="./styles.css?v=20261211-6" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-7" />
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
     <!-- Top Preview Notice Banner -->
@@ -33,18 +33,27 @@
             의견 입력 마감: 오늘 18:00 (KST)
           </span>
         </div>
-        <button
-          type="button"
-          id="btn-open-feedback-banner"
-          class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white shadow-sm hover:bg-emerald-500"
-        >
-          <span>⬚ 영역 캡처 의견 쓰기</span>
-          <span
-            id="feedback-count-badge"
-            class="rounded-full bg-slate-950/50 px-1.5 py-0.2 text-[11px]"
-            >0</span
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="btn-open-security-intro"
+            class="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
           >
-        </button>
+            🛡 Local-First E2EE 보안 비교
+          </button>
+          <button
+            type="button"
+            id="btn-open-feedback-banner"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white shadow-sm hover:bg-emerald-500"
+          >
+            <span>⬚ 영역 캡처 의견 쓰기</span>
+            <span
+              id="feedback-count-badge"
+              class="rounded-full bg-slate-950/50 px-1.5 py-0.2 text-[11px]"
+              >0</span
+            >
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1040,6 +1049,209 @@
       </div>
     </aside>
 
-    <script src="./app.js?v=20261211-6"></script>
+    <!-- On-Entry Local-First E2EE Security Comparison Modal (shown every entry) -->
+    <div
+      id="security-intro-modal"
+      data-capture-ignore="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="security-intro-title"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 sm:p-5 backdrop-blur-sm"
+    >
+      <div
+        class="lv-modal-pop custom-scroll max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-emerald-500/35 bg-slate-900 shadow-2xl"
+      >
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4 sm:px-6">
+          <div>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              LOCAL-FIRST E2EE SECURITY
+            </span>
+            <h2 id="security-intro-title" class="mt-2 text-lg font-bold text-white sm:text-xl">
+              로탑 vs 리걸볼트오피스 — 왜 보안 구조부터 다른가요?
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-300">
+              서버가 해킹되어도, 복호화 열쇠는 <strong class="text-emerald-300">우리 사무소 기기에만</strong> 남아 의뢰인 정보는 단 한 글자도 읽을 수 없습니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            id="btn-close-security-intro"
+            aria-label="보안 비교 창 닫기"
+            class="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-400 hover:border-slate-500 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- 2-Column Animated Comparison Cards -->
+        <div class="grid gap-4 p-5 sm:p-6 md:grid-cols-2">
+          <!-- Left: Traditional Centralized Cloud (Lawtop-style) -->
+          <div class="rounded-xl border border-rose-500/35 bg-rose-950/15 p-4">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-rose-200">기존 중앙 서버형 (로탑 방식)</span>
+              <span class="rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+                서버에 평문 · 복호화 키 집중
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-rose-500/20 bg-slate-950/85 p-2">
+              <svg viewBox="0 0 340 165" class="h-40 w-full" role="img" aria-label="기존 중앙 서버형 데이터 흐름: 평문이 중앙 서버로 이동하고 서버 침해 시 노출될 수 있음">
+                <!-- Connection line -->
+                <line x1="102" y1="74" x2="226" y2="74" stroke="#fb7185" stroke-width="2" class="lv-dash-flow" stroke-opacity="0.7" />
+                <polygon points="224,69 234,74 224,79" fill="#fb7185" opacity="0.85" />
+
+                <!-- Office PC Box -->
+                <rect x="14" y="42" width="88" height="64" rx="10" fill="#0f172a" stroke="#475569" stroke-width="1.5" />
+                <text x="58" y="66" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="700">사무소 PC</text>
+                <text x="58" y="83" text-anchor="middle" fill="#94a3b8" font-size="9">사건·고객 입력</text>
+                <text x="58" y="96" text-anchor="middle" fill="#fda4af" font-size="8.5">(원문 그대로 전송)</text>
+
+                <!-- Moving Plaintext Packet -->
+                <g class="lv-packet-danger">
+                  <rect x="92" y="48" width="76" height="22" rx="6" fill="#4c0519" stroke="#fb7185" stroke-width="1.2" />
+                  <text x="130" y="62" text-anchor="middle" fill="#fecdd3" font-size="8.5" font-weight="600">홍길동 · 890315</text>
+                </g>
+
+                <!-- Central Server Pulse -->
+                <circle cx="280" cy="74" r="34" fill="none" stroke="#f43f5e" stroke-width="2" class="lv-alert-pulse" />
+
+                <!-- Central Server Box -->
+                <rect x="234" y="34" width="92" height="80" rx="10" fill="#1e1b2e" stroke="#f43f5e" stroke-width="1.6" />
+                <text x="280" y="58" text-anchor="middle" fill="#fecdd3" font-size="11" font-weight="700">중앙 서버 DB</text>
+                <text x="280" y="74" text-anchor="middle" fill="#fda4af" font-size="8.5">원문 + 키 함께 보관</text>
+                <rect x="245" y="83" width="70" height="19" rx="5" fill="#881337" />
+                <text x="280" y="96" text-anchor="middle" fill="#ffe4e6" font-size="8.5" font-weight="700">⚠ 침해 시 노출</text>
+
+                <!-- Bottom Caption inside SVG -->
+                <text x="170" y="146" text-anchor="middle" fill="#fda4af" font-size="9.5" font-weight="600">
+                  중앙 서버가 복호화 가능 → 서버 해킹 시 다수 로펌 정보 유출 위험
+                </text>
+              </svg>
+            </div>
+
+            <ul class="mt-3 space-y-1.5 text-xs text-slate-300">
+              <li class="flex items-start gap-2">
+                <span class="font-bold text-rose-400">✕</span>
+                <span>운영사 중앙 서버가 사건 원문과 복호화 열쇠를 함께 관리</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="font-bold text-rose-400">✕</span>
+                <span>서버 침해·내부자 접근 시 다수 로펌의 기밀이 한 번에 노출</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Right: LegalVault Office (Local-First E2EE) -->
+          <div class="rounded-xl border border-emerald-500/45 bg-emerald-950/15 p-4">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-emerald-200">LegalVault Office · Local-First E2EE</span>
+              <span class="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                종단간 암호화 (Zero-Knowledge)
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-emerald-500/25 bg-slate-950/90 p-2">
+              <svg viewBox="0 0 340 165" class="h-40 w-full" role="img" aria-label="LegalVault Office Local-First E2EE 데이터 흐름: 사무소 기기 내부에서 키로 암호화한 뒤 암호문만 동기화됨">
+                <!-- Local Trust Boundary Box -->
+                <rect x="8" y="14" width="160" height="114" rx="12" fill="#064e3b" fill-opacity="0.18" stroke="#10b981" stroke-width="1.4" stroke-dasharray="4 3" />
+                <text x="88" y="29" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="700">우리 사무소 기기 (Local-First)</text>
+
+                <!-- Local Vault Storage Box -->
+                <rect x="16" y="42" width="66" height="54" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.3" />
+                <text x="49" y="64" text-anchor="middle" fill="#ecfdf5" font-size="10" font-weight="700">로컬 DB</text>
+                <text x="49" y="79" text-anchor="middle" fill="#6ee7b7" font-size="8.5">0ms 즉시 작업</text>
+
+                <!-- AES Gate inside Local Boundary -->
+                <rect x="108" y="42" width="52" height="54" rx="8" fill="#065f46" stroke="#34d399" stroke-width="1.5" />
+                <text x="134" y="63" text-anchor="middle" fill="#ecfdf5" font-size="9.5" font-weight="700">🔒 암호화</text>
+                <text x="134" y="77" text-anchor="middle" fill="#a7f3d0" font-size="8">AES-256</text>
+
+                <!-- Local-only Key Pill (stays inside) -->
+                <rect x="24" y="102" width="128" height="20" rx="6" fill="#022c22" stroke="#10b981" stroke-width="1" />
+                <text x="88" y="115" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700">🔑 복호화 키 (외부 반출 불가)</text>
+
+                <!-- Internal line & External Sync line -->
+                <line x1="82" y1="69" x2="108" y2="69" stroke="#34d399" stroke-width="1.8" />
+                <line x1="160" y1="69" x2="236" y2="69" stroke="#10b981" stroke-width="2" class="lv-dash-flow" />
+                <polygon points="234,64 244,69 234,74" fill="#10b981" />
+
+                <!-- Moving Plaintext inside Local Boundary -->
+                <g class="lv-packet-plain-to-gate">
+                  <rect x="34" y="46" width="54" height="18" rx="5" fill="#0f172a" stroke="#6ee7b7" stroke-width="1" />
+                  <text x="61" y="58" text-anchor="middle" fill="#ecfdf5" font-size="8" font-weight="600">원문 데이터</text>
+                </g>
+
+                <!-- Moving Ciphertext across network -->
+                <g class="lv-packet-cipher-flow">
+                  <rect x="132" y="46" width="66" height="19" rx="5" fill="#022c22" stroke="#34d399" stroke-width="1.2" />
+                  <text x="165" y="59" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700">🔒 #9fA2!e8</text>
+                </g>
+
+                <!-- Shield Pulse at Cloud -->
+                <circle cx="288" cy="69" r="34" fill="none" stroke="#10b981" stroke-width="2" class="lv-shield-pulse" />
+
+                <!-- Cloud Sync Box -->
+                <rect x="244" y="34" width="88" height="74" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+                <text x="288" y="56" text-anchor="middle" fill="#ecfdf5" font-size="10.5" font-weight="700">클라우드 동기화</text>
+                <text x="288" y="72" text-anchor="middle" fill="#6ee7b7" font-size="8.5">암호문만 저장</text>
+                <rect x="252" y="80" width="72" height="19" rx="5" fill="#064e3b" />
+                <text x="288" y="93" text-anchor="middle" fill="#a7f3d0" font-size="8.5" font-weight="700">🛡 키 없어 열람 불가</text>
+
+                <!-- Bottom Caption inside SVG -->
+                <text x="170" y="150" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="600">
+                  우리 기기에서 먼저 잠그고 동기화 → 서버가 뚫려도 암호문 외 열람 불가
+                </text>
+              </svg>
+            </div>
+
+            <ul class="mt-3 space-y-1.5 text-xs text-slate-200">
+              <li class="flex items-start gap-2">
+                <span class="font-bold text-emerald-400">✓</span>
+                <span><strong>Local-First 우선 암호화</strong>: 내 PC·기기에서 먼저 암호화 후 동기화</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="font-bold text-emerald-400">✓</span>
+                <span><strong>Zero-Knowledge</strong>: 클라우드 서버·운영사조차 원문 및 PII 열람 불가</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Bottom 3 Key Advantages + CTA -->
+        <div class="border-t border-slate-800 bg-slate-950/60 px-5 py-4 sm:px-6">
+          <div class="grid gap-2.5 sm:grid-cols-3">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2.5">
+              <p class="text-xs font-semibold text-emerald-300">🔑 키는 오직 우리 사무소에만</p>
+              <p class="mt-0.5 text-[11px] text-slate-400">클라우드 서버에 복호화 키를 저장하지 않음</p>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2.5">
+              <p class="text-xs font-semibold text-sky-300">⚡ Local-First 0ms 반응 속도</p>
+              <p class="mt-0.5 text-[11px] text-slate-400">로컬 우선 처리로 표 편집·초성검색 즉시 반응</p>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2.5">
+              <p class="text-xs font-semibold text-amber-300">🛡 담당 사건만 열람 + 즉시 차단</p>
+              <p class="mt-0.5 text-[11px] text-slate-400">직원은 허용된 변호사 사건만 접근 · 퇴사 시 즉시 정지</p>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-[11px] text-slate-400">
+              ※ 현재 안내 창은 화면 진입 시 매번 표시됩니다. 상단 <strong>🛡 Local-First E2EE 보안 비교</strong>에서 언제든 다시 볼 수 있습니다.
+            </span>
+            <button
+              type="button"
+              id="btn-start-security-intro"
+              class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500"
+            >
+              이해했습니다 · 체험 시작하기 →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./app.js?v=20261211-7"></script>
   </body>
 </html>

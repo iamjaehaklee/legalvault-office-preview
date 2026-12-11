@@ -3990,6 +3990,18 @@ window.toggleStaffLawyerMap = function (staffId, lawyerId) {
   renderApp();
 };
 
+window.openSecurityIntroModal = function () {
+  const modal = document.getElementById("security-intro-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+};
+
+window.closeSecurityIntroModal = function () {
+  const modal = document.getElementById("security-intro-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+};
+
 window.toggleUserKillSwitch = function (userId) {
   if (getActivePersona().role !== "owner") {
     showToast("계정 차단 및 복구는 대표변호사(관리자)만 실행할 수 있습니다.");
@@ -5042,6 +5054,11 @@ document.addEventListener("DOMContentLoaded", () => {
       e.preventDefault();
       window.openSearchModal();
     } else if (e.key === "Escape") {
+      const securityIntroEl = document.getElementById("security-intro-modal");
+      if (securityIntroEl && !securityIntroEl.classList.contains("hidden")) {
+        window.closeSecurityIntroModal();
+        return;
+      }
       const lightboxOpen = !document
         .getElementById("capture-lightbox")
         ?.classList.contains("hidden");
@@ -5086,6 +5103,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-close-intake").addEventListener("click", closeIntakeModal);
+
+  document
+    .getElementById("btn-open-security-intro")
+    ?.addEventListener("click", () => window.openSecurityIntroModal());
+  document
+    .getElementById("btn-close-security-intro")
+    ?.addEventListener("click", () => window.closeSecurityIntroModal());
+  document
+    .getElementById("btn-start-security-intro")
+    ?.addEventListener("click", () => window.closeSecurityIntroModal());
+  document.getElementById("security-intro-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "security-intro-modal") window.closeSecurityIntroModal();
+  });
   document.getElementById("intake-case-no").addEventListener("input", (e) => {
     const parsed = parseCaseNumber(e.target.value);
     const el = document.getElementById("intake-parsed-preview");
