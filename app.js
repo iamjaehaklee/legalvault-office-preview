@@ -331,7 +331,7 @@ const state = {
   matters: [
     {
       id: "m1",
-      externalKey: "J202612010001",
+      externalKey: "M-2026-0001",
       caseNo: "2026가합12345",
       courtName: "서울중앙지방법원",
       courtDepartment: "민사합의 제15부",
@@ -383,7 +383,7 @@ const state = {
     },
     {
       id: "m2",
-      externalKey: "J202612020002",
+      externalKey: "M-2026-0002",
       caseNo: "2026가단50912",
       courtName: "수원지방법원",
       courtDepartment: "민사3단독",
@@ -426,7 +426,7 @@ const state = {
     },
     {
       id: "m3",
-      externalKey: "J202611150003",
+      externalKey: "M-2026-0003",
       caseNo: "2026고단8821",
       courtName: "서울동부지방법원",
       courtDepartment: "형사6단독",
@@ -469,7 +469,7 @@ const state = {
     },
     {
       id: "m4",
-      externalKey: "J202611200004",
+      externalKey: "M-2026-0004",
       caseNo: "2026느단3410",
       courtName: "서울가정법원",
       courtDepartment: "가사2단독",
@@ -510,7 +510,7 @@ const state = {
     },
     {
       id: "m5",
-      externalKey: "J202612040005",
+      externalKey: "M-2026-0005",
       caseNo: "2026구합6120",
       courtName: "서울행정법원",
       courtDepartment: "행정부 제4부",
@@ -551,7 +551,7 @@ const state = {
     },
     {
       id: "m6",
-      externalKey: "J202610100006",
+      externalKey: "M-2026-0006",
       caseNo: "2026형제19204",
       courtName: "서울중앙지방검찰청",
       courtDepartment: "형사3부",
@@ -2399,7 +2399,7 @@ window.addInlineMatterRow = function () {
   const caseNo = parsed?.caseNoNormalized || rawCase || `2026가단${Math.floor(10000 + Math.random() * 89999)}`;
   state.matters.unshift({
     id: newId,
-    externalKey: `J${Date.now().toString().slice(-12)}`,
+    externalKey: `M-2026-${String(Date.now()).slice(-4)}`,
     caseNo,
     courtName: cCourt || parsed?.courtName || "서울중앙지방법원",
     courtDepartment: cDept,
@@ -4385,7 +4385,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const caseNo = parsed?.caseNoNormalized || rawCase.trim();
     state.matters.unshift({
       id: newMatterId,
-      externalKey: `J${Date.now().toString().slice(-12)}`,
+      externalKey: `M-2026-${String(Date.now()).slice(-4)}`,
       caseNo,
       courtName: parsed?.courtName || "서울중앙지방법원",
       courtDepartment: courtDept,
