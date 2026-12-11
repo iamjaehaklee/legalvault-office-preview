@@ -9,7 +9,7 @@
       defer
       src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js"
     ></script>
-    <link rel="stylesheet" href="./styles.css?v=20261211-7" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-8" />
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
     <!-- Top Preview Notice Banner -->
@@ -104,30 +104,34 @@
             <button
               type="button"
               data-tab="dashboard"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
+              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
             >
-              대시보드
+              <span>대시보드</span>
+              <kbd class="lv-kbd opacity-65">1</kbd>
             </button>
             <button
               type="button"
               data-tab="matters"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
+              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
             >
-              사건 관리
+              <span>사건 관리</span>
+              <kbd class="lv-kbd opacity-65">2</kbd>
             </button>
             <button
               type="button"
               data-tab="clients"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
+              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
             >
-              고객 · PII
+              <span>고객 · PII</span>
+              <kbd class="lv-kbd opacity-65">3</kbd>
             </button>
             <button
               type="button"
               data-tab="security"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
+              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
             >
-              보안 · 권한매핑
+              <span>보안 · 권한매핑</span>
+              <kbd class="lv-kbd opacity-65">4</kbd>
             </button>
             <button
               type="button"
@@ -177,6 +181,16 @@
               class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
               >⌘K</kbd
             >
+          </button>
+
+          <button
+            type="button"
+            id="btn-open-shortcuts"
+            title="키보드 단축키 보기 (?)"
+            class="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white md:inline-flex"
+          >
+            <span>⌨ 단축키</span>
+            <kbd class="lv-kbd">?</kbd>
           </button>
 
           <button
@@ -234,7 +248,14 @@
     </header>
 
     <!-- Main Dynamic Content -->
-    <main id="app-content" class="mx-auto max-w-7xl px-4 py-6 sm:px-6"></main>
+    <main id="app-content" class="mx-auto max-w-7xl px-4 py-6 pb-16 sm:px-6"></main>
+
+    <!-- Context Keyboard Shortcut Hint Bar -->
+    <div
+      id="shortcut-hint-bar"
+      data-capture-ignore="true"
+      class="fixed bottom-4 left-4 z-20 hidden max-w-[calc(100vw-24rem)] flex-wrap items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-300 shadow-lg backdrop-blur-md lg:flex"
+    ></div>
 
     <!-- On-screen Region Comment Pins Overlay -->
     <div
@@ -847,11 +868,39 @@
               class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
             />
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              id="ci-lawyer"
+              type="text"
+              placeholder="담당 변호사 (예: 이소속 변호사)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+            />
+            <input
+              id="ci-company"
+              type="text"
+              placeholder="소속 · 직책 / 유입경로"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              id="ci-phone"
+              type="text"
+              placeholder="연락처 (예: 010-1234-5678)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-500"
+            />
+            <input
+              id="ci-email"
+              type="email"
+              placeholder="이메일 (예: client@example.kr)"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+            />
+          </div>
           <input
-            id="ci-phone"
+            id="ci-address"
             type="text"
-            placeholder="연락처 (예: 010-1234-5678)"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-500"
+            placeholder="주소 (예: 서울시 서초구 서초대로...)"
+            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
           />
           <input
             id="ci-id-number"
@@ -1252,6 +1301,37 @@
       </div>
     </div>
 
-    <script src="./app.js?v=20261211-7"></script>
+    <!-- Keyboard Shortcuts Cheat-sheet Modal (?) -->
+    <div
+      id="shortcuts-modal"
+      data-capture-ignore="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="shortcuts-modal-title"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+    >
+      <div class="lv-modal-pop custom-scroll max-h-[86vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+          <div>
+            <h2 id="shortcuts-modal-title" class="text-sm font-bold text-white">
+              ⌨ 화면별 키보드 단축키 안내
+            </h2>
+            <p class="mt-0.5 text-[11px] text-slate-400">
+              입력창 포커스 중에는 <kbd class="lv-kbd">Esc</kbd> 와 <kbd class="lv-kbd">⌘K</kbd> 외 단일키 단축키가 자동 비활성화됩니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            id="btn-close-shortcuts"
+            class="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-400 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+        <div id="shortcuts-modal-body" class="space-y-4 p-5 text-xs"></div>
+      </div>
+    </div>
+
+    <script src="./app.js?v=20261211-8"></script>
   </body>
 </html>

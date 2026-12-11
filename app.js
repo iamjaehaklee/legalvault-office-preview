@@ -66,6 +66,97 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function highlightMatchHtml(rawText, rawQuery) {
+  const str = String(rawText ?? "");
+  const q = String(rawQuery ?? "").trim();
+  if (!str || !q) return escapeHtml(str);
+
+  const lowerStr = str.toLowerCase();
+  const lowerQ = q.toLowerCase();
+  const ranges = [];
+
+  // 1. Direct case-insensitive substring matches
+  let idx = lowerStr.indexOf(lowerQ);
+  while (idx !== -1) {
+    ranges.push([idx, idx + lowerQ.length]);
+    idx = lowerStr.indexOf(lowerQ, idx + lowerQ.length);
+  }
+
+  // 2. Pure Korean chosung (initial consonant) match mapping
+  if (ranges.length === 0 && /^[ㄱ-ㅎ]+$/.test(q)) {
+    const chosungChars = [];
+    const origIdxMap = [];
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code >= 0xac00 && code <= 0xd7a3) {
+        chosungChars.push(CHOSUNG_LIST[Math.floor((code - 0xac00) / 588)] || "");
+        origIdxMap.push(i);
+      } else if (/^[ㄱ-ㅎa-z0-9]$/i.test(str[i])) {
+        chosungChars.push(str[i].toLowerCase());
+        origIdxMap.push(i);
+      }
+    }
+    const choStr = chosungChars.join("");
+    let pos = choStr.indexOf(q);
+    while (pos !== -1) {
+      const startOrig = origIdxMap[pos];
+      const endOrig = origIdxMap[pos + q.length - 1] + 1;
+      ranges.push([startOrig, endOrig]);
+      pos = choStr.indexOf(q, pos + q.length);
+    }
+  }
+
+  // 3. Space/hyphen-insensitive match (case numbers, phone numbers)
+  if (ranges.length === 0) {
+    const compactQ = lowerQ.replace(/[\s-]+/g, "");
+    if (compactQ.length >= 2) {
+      let compactStr = "";
+      const compactMap = [];
+      for (let i = 0; i < lowerStr.length; i++) {
+        if (!/[\s-]/.test(lowerStr[i])) {
+          compactStr += lowerStr[i];
+          compactMap.push(i);
+        }
+      }
+      let cPos = compactStr.indexOf(compactQ);
+      while (cPos !== -1) {
+        const startOrig = compactMap[cPos];
+        const endOrig = compactMap[cPos + compactQ.length - 1] + 1;
+        ranges.push([startOrig, endOrig]);
+        cPos = compactStr.indexOf(compactQ, cPos + compactQ.length);
+      }
+    }
+  }
+
+  if (ranges.length === 0) return escapeHtml(str);
+
+  ranges.sort((a, b) => a[0] - b[0]);
+  let out = "";
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start < cursor) continue;
+    if (start > cursor) out += escapeHtml(str.slice(cursor, start));
+    out += `<mark class="lv-search-mark">${escapeHtml(str.slice(start, end))}</mark>`;
+    cursor = end;
+  }
+  if (cursor < str.length) out += escapeHtml(str.slice(cursor));
+  return out;
+}
+
+const EMPTY_SORT_TOKENS = new Set(["", "-", "(없음)", "(기일 없음)", "(미지정)", "(배정 없음)"]);
+
+function compareSortValues(va, vb, dir) {
+  const sa = String(va ?? "").trim();
+  const sb = String(vb ?? "").trim();
+  const ea = EMPTY_SORT_TOKENS.has(sa);
+  const eb = EMPTY_SORT_TOKENS.has(sb);
+  if (ea && eb) return 0;
+  if (ea) return 1;
+  if (eb) return -1;
+  const cmp = sa.localeCompare(sb, "ko", { numeric: true });
+  return dir === "asc" ? cmp : -cmp;
+}
+
 function formatKst(iso) {
   if (!iso) return "-";
   return new Date(iso).toLocaleString("ko-KR", {
@@ -208,10 +299,104 @@ const ALL_25_COL_PRESET = {
 const CLIENT_COLUMNS = [
   { key: "type", label: "유형" },
   { key: "name", label: "성명 / 법인명" },
+  { key: "assignedLawyer", label: "담당 변호사" },
+  { key: "linkedMatters", label: "담당 사건" },
   { key: "phone", label: "연락처" },
+  { key: "email", label: "이메일" },
+  { key: "address", label: "주소" },
   { key: "idNumber", label: "주민/사업자번호" },
+  { key: "companyOrTitle", label: "소속 · 직책" },
   { key: "memo", label: "메모" },
 ];
+
+const AUDIT_COLUMNS = [
+  { key: "action", label: "활동 내역" },
+  { key: "target", label: "대상" },
+  { key: "actor", label: "수행자" },
+  { key: "time", label: "시각" },
+];
+
+const COL_ORDER_STORAGE_KEYS = {
+  matters: "lv_preview_col_order_matters_v1",
+  clients: "lv_preview_col_order_clients_v1",
+  audit: "lv_preview_col_order_audit_v1",
+};
+
+function getDefaultColsForTable(tableKind) {
+  if (tableKind === "matters") return MATTER_COLUMNS;
+  if (tableKind === "clients") return CLIENT_COLUMNS;
+  return AUDIT_COLUMNS;
+}
+
+function loadColOrder(tableKind) {
+  const baseCols = getDefaultColsForTable(tableKind);
+  const defaultKeys = baseCols.map((c) => c.key);
+  try {
+    const raw = localStorage.getItem(COL_ORDER_STORAGE_KEYS[tableKind]);
+    if (!raw) return defaultKeys;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return defaultKeys;
+    const valid = parsed.filter((k) => defaultKeys.includes(k));
+    const missing = defaultKeys.filter((k) => !valid.includes(k));
+    return [...valid, ...missing];
+  } catch {
+    return defaultKeys;
+  }
+}
+
+function saveColOrder(tableKind, orderKeys) {
+  try {
+    localStorage.setItem(COL_ORDER_STORAGE_KEYS[tableKind], JSON.stringify(orderKeys));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getOrderedColumns(tableKind) {
+  const baseCols = getDefaultColsForTable(tableKind);
+  const order = state.colOrders?.[tableKind] || baseCols.map((c) => c.key);
+  const map = new Map(baseCols.map((c) => [c.key, c]));
+  return order.map((k) => map.get(k)).filter(Boolean);
+}
+
+function isCustomColOrder(tableKind) {
+  const base = getDefaultColsForTable(tableKind).map((c) => c.key);
+  const cur = state.colOrders?.[tableKind] || base;
+  return base.some((k, i) => cur[i] !== k);
+}
+
+const SHORTCUTS_BY_TAB = {
+  global: [
+    { keys: ["⌘K"], desc: "통합 검색 팔레트 열기 (어디서나)" },
+    { keys: ["/"], desc: "현재 화면 검색창 포커스" },
+    { keys: ["1", "2", "3", "4"], desc: "대시보드 · 사건 · 고객 · 보안 이동" },
+    { keys: ["?"], desc: "키보드 단축키 전체 안내 열기/닫기" },
+    { keys: ["Esc"], desc: "모달 · 팝오버 닫기 / 검색 포커스 해제" },
+  ],
+  dashboard: [
+    { keys: ["N"], desc: "빠른 사건 등록 모달 열기" },
+    { keys: ["A"], desc: "가장 위 미확인 기일 확인(Ack)" },
+    { keys: ["I"], desc: "Local-First E2EE 보안 비교 모달 열기" },
+  ],
+  matters: [
+    { keys: ["N"], desc: "빠른 사건 등록 (편집모드면 새 행 추가)" },
+    { keys: ["E"], desc: "보기 모드 ↔ 편집 모드(엑셀) 전환" },
+    { keys: ["V"], desc: "핵심 열 보기 ↔ 전체 열 보기 전환" },
+    { keys: ["R"], desc: "활성 필터 · 정렬 초기화" },
+    { keys: ["↑", "↓", "Enter"], desc: "행 선택 이동 및 상세 모달 열기" },
+  ],
+  clients: [
+    { keys: ["N"], desc: "새 고객 등록 (편집모드면 새 행 추가)" },
+    { keys: ["E"], desc: "보기 모드 ↔ 편집 모드(엑셀) 전환" },
+    { keys: ["P"], desc: "목록 전체 PII 복호화 ↔ 가리기 토글" },
+    { keys: ["R"], desc: "활성 필터 · 정렬 초기화" },
+    { keys: ["↑", "↓", "Enter"], desc: "행 선택 이동 및 상세 모달 열기" },
+  ],
+  security: [
+    { keys: ["S"], desc: "송무직원 ↔ 대표변호사 시점 전환" },
+    { keys: ["R"], desc: "감사 기록 필터 · 정렬 초기화" },
+  ],
+};
 
 function loadSavedColPresets() {
   try {
@@ -274,6 +459,18 @@ const state = {
   openReplyThreadId: null,
   lightboxThreadId: null,
   securityAuditFilter: "all",
+  securityAuditQuery: "",
+  auditColFilters: {},
+  auditColSort: null,
+  dashboardQuery: "",
+  focusedMatterRowIdx: -1,
+  focusedClientRowIdx: -1,
+  dragColState: null,
+  colOrders: {
+    matters: loadColOrder("matters"),
+    clients: loadColOrder("clients"),
+    audit: loadColOrder("audit"),
+  },
   killSwitchConfirmId: null,
   staffLawyerMap: {
     u3: ["u2"], // 박송무 과장 -> 이소속 변호사 담당 사건 접근 허용
@@ -283,8 +480,12 @@ const state = {
       id: "c1",
       type: "person",
       name: "홍길동",
+      assignedLawyer: "이소속 변호사",
+      companyOrTitle: "개인 임대인 · 지인 소개",
       phone: "010-4821-5678",
       phoneMasked: "***-****-5678",
+      email: "hong.gd@hanmail-sample.kr",
+      address: "서울특별시 서초구 서초대로 248, 1204호",
       idNumber: "890315-1429102",
       idMasked: "890315-1******",
       memo: "부동산 인도 및 손해배상 청구 원고",
@@ -293,8 +494,12 @@ const state = {
       id: "c2",
       type: "corp",
       name: "(주)한빛테크놀로지",
+      assignedLawyer: "이소속 변호사",
+      companyOrTitle: "법무팀 박팀장 · 고문사",
       phone: "02-555-4321",
       phoneMasked: "***-***-4321",
+      email: "legal@hanbittech-sample.kr",
+      address: "경기도 성남시 분당구 판교역로 166, A동 7층",
       idNumber: "214-88-90312",
       idMasked: "214-88-*****",
       memo: "SW 개발 용역대금 미지급 사건",
@@ -303,8 +508,12 @@ const state = {
       id: "c3",
       type: "person",
       name: "김민수",
+      assignedLawyer: "최형사 변호사",
+      companyOrTitle: "전 재무이사 · 형사 방어",
       phone: "010-7710-9012",
       phoneMasked: "***-****-9012",
+      email: "ms.kim@naver-sample.kr",
+      address: "서울특별시 송파구 올림픽로 300, 2102호",
       idNumber: "921102-1823411",
       idMasked: "921102-1******",
       memo: "형사 사기 피의사건 변호인 선임",
@@ -313,8 +522,12 @@ const state = {
       id: "c4",
       type: "person",
       name: "이수진",
+      assignedLawyer: "최형사 변호사",
+      companyOrTitle: "프리랜서 디자이너 · 홈페이지 상담",
       phone: "010-3329-7788",
       phoneMasked: "***-****-7788",
+      email: "sujin.lee@gmail-sample.kr",
+      address: "서울특별시 강남구 테헤란로 412, 905호",
       idNumber: "850724-2104912",
       idMasked: "850724-2******",
       memo: "가사 재산분할 및 양육비 심판",
@@ -323,8 +536,12 @@ const state = {
       id: "c5",
       type: "corp",
       name: "(주)청명로지스",
+      assignedLawyer: "이소속 변호사",
+      companyOrTitle: "준법지원실 · 대표 추천",
       phone: "031-442-1190",
       phoneMasked: "***-***-1190",
+      email: "compliance@cm-logis-sample.kr",
+      address: "인천광역시 연수구 송도과학로 32, M동 11층",
       idNumber: "134-81-55210",
       idMasked: "134-81-*****",
       memo: "행정 과징금 취소소송 원고",
@@ -726,21 +943,101 @@ function getMatterColFilterValue(m, colKey) {
   }
 }
 
+function getClientLinkedMatters(c) {
+  return state.matters.filter((m) =>
+    m.parties.some((p) => p.role === "의뢰인" && p.name === c.name)
+  );
+}
+
+function getClientAssignedLawyerLabel(c) {
+  if (c.assignedLawyer && c.assignedLawyer.trim()) return c.assignedLawyer.trim();
+  const linked = getClientLinkedMatters(c);
+  const lawyers = [...new Set(linked.map((m) => m.handlingLawyer || m.retainingLawyer).filter(Boolean))];
+  return lawyers.join(", ") || "(미지정)";
+}
+
 function getClientColFilterValue(c, colKey) {
   switch (colKey) {
     case "type":
       return c.type === "corp" ? "법인" : "개인";
     case "name":
       return c.name || "(없음)";
+    case "assignedLawyer":
+      return getClientAssignedLawyerLabel(c);
+    case "linkedMatters": {
+      const linked = getClientLinkedMatters(c);
+      if (linked.length === 0) return "(없음)";
+      return linked.map((m) => `${m.caseNo} ${m.title}`).join(", ");
+    }
     case "phone":
       return c.phoneMasked || "(없음)";
+    case "email":
+      return c.email || "(없음)";
+    case "address":
+      return c.address || "(없음)";
     case "idNumber":
       return c.idMasked || "(없음)";
+    case "companyOrTitle":
+      return c.companyOrTitle || "(없음)";
     case "memo":
       return c.memo || "(없음)";
     default:
       return "-";
   }
+}
+
+function getAuditColValue(log, colKey) {
+  const meta = getAuditActionMeta(log.action);
+  switch (colKey) {
+    case "action":
+      return meta.label || log.action || "(없음)";
+    case "target":
+      return log.target || "(없음)";
+    case "actor":
+      return log.actor || "(없음)";
+    case "time":
+      return log.time || "(없음)";
+    default:
+      return "-";
+  }
+}
+
+function getFilteredAuditLogs() {
+  const q = state.securityAuditQuery.trim().toLowerCase();
+  const qCho = extractChosung(state.securityAuditQuery);
+  const activeColFilterKeys = Object.entries(state.auditColFilters)
+    .filter(([, vals]) => Array.isArray(vals))
+    .map(([k]) => k);
+
+  const list = state.auditLogs.filter((log) => {
+    const meta = getAuditActionMeta(log.action);
+    if (state.securityAuditFilter !== "all" && meta.category !== state.securityAuditFilter) {
+      return false;
+    }
+    for (const colKey of activeColFilterKeys) {
+      const allowed = state.auditColFilters[colKey];
+      if (allowed && !allowed.includes(getAuditColValue(log, colKey))) {
+        return false;
+      }
+    }
+    if (q) {
+      const hay = `${meta.label} ${log.action} ${log.target} ${log.actor} ${log.time}`.toLowerCase();
+      const hayCho = extractChosung(`${meta.label} ${log.target} ${log.actor}`);
+      if (!hay.includes(q) && !(qCho && hayCho.includes(qCho))) return false;
+    }
+    return true;
+  });
+
+  if (state.auditColSort) {
+    list.sort((a, b) =>
+      compareSortValues(
+        getAuditColValue(a, state.auditColSort.key),
+        getAuditColValue(b, state.auditColSort.key),
+        state.auditColSort.dir
+      )
+    );
+  }
+  return list;
 }
 
 function getFilteredMatters() {
@@ -786,8 +1083,7 @@ function getFilteredMatters() {
     if (state.matterColSort) {
       const va = getMatterColFilterValue(a, state.matterColSort.key);
       const vb = getMatterColFilterValue(b, state.matterColSort.key);
-      const cmp = va.localeCompare(vb, "ko");
-      return state.matterColSort.dir === "asc" ? cmp : -cmp;
+      return compareSortValues(va, vb, state.matterColSort.dir);
     }
     if (state.matterSort === "retained") {
       return (b.retainedOn || "").localeCompare(a.retainedOn || "");
@@ -822,20 +1118,34 @@ function getFilteredClients() {
     if (/^\d{4}$/.test(q)) {
       return String(c.phone || "").replace(/\D/g, "").endsWith(q);
     }
-    return (
-      String(c.name || "").toLowerCase().includes(qNorm) ||
-      extractChosung(c.name).includes(qCho) ||
-      String(c.memo || "").toLowerCase().includes(qNorm)
-    );
+    const linked = getClientLinkedMatters(c);
+    const linkedText = linked.map((m) => `${m.caseNo} ${m.title}`).join(" ").toLowerCase();
+    const assignedLawyer = getClientAssignedLawyerLabel(c);
+    const fullText = [
+      c.name,
+      assignedLawyer,
+      linkedText,
+      c.email,
+      c.address,
+      c.companyOrTitle,
+      c.memo,
+      c.phoneMasked,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    const choText = extractChosung(`${c.name} ${assignedLawyer} ${c.address || ""} ${c.companyOrTitle || ""} ${linked.map((m) => m.title).join(" ")}`);
+    return fullText.includes(qNorm) || (qCho.length > 0 && choText.includes(qCho));
   });
 
   if (state.clientColSort) {
-    list.sort((a, b) => {
-      const va = getClientColFilterValue(a, state.clientColSort.key);
-      const vb = getClientColFilterValue(b, state.clientColSort.key);
-      const cmp = va.localeCompare(vb, "ko");
-      return state.clientColSort.dir === "asc" ? cmp : -cmp;
-    });
+    list.sort((a, b) =>
+      compareSortValues(
+        getClientColFilterValue(a, state.clientColSort.key),
+        getClientColFilterValue(b, state.clientColSort.key),
+        state.clientColSort.dir
+      )
+    );
   }
   return list;
 }
@@ -891,8 +1201,25 @@ function renderNav() {
 
 function renderDashboard() {
   const visibleMatters = getVisibleMatters();
-  const allHearings = getAllHearings();
-  const unacked = allHearings.filter((h) => h.changeState !== "confirmed");
+  const dq = state.dashboardQuery.trim();
+  const dqNorm = dq.toLowerCase();
+  const dqCho = extractChosung(dq);
+  const allHearings = getAllHearings().filter((h) => {
+    if (!dqNorm) return true;
+    const text = `${h.caseNo} ${h.hearingType} ${h.courtName} ${h.courtroom || ""} ${h.matterTitle}`.toLowerCase();
+    const cho = extractChosung(`${h.matterTitle} ${h.hearingType} ${h.courtName}`);
+    return text.includes(dqNorm) || (dqCho && cho.includes(dqCho));
+  });
+  const recentAuditItems = state.auditLogs
+    .filter((log) => {
+      if (!dqNorm) return true;
+      const meta = getAuditActionMeta(log.action);
+      const text = `${meta.label} ${log.action} ${log.target} ${log.actor}`.toLowerCase();
+      const cho = extractChosung(`${meta.label} ${log.target} ${log.actor}`);
+      return text.includes(dqNorm) || (dqCho && cho.includes(dqCho));
+    })
+    .slice(0, 6);
+  const unacked = getAllHearings().filter((h) => h.changeState !== "confirmed");
   const activeCount = visibleMatters.filter((m) => m.status === "active").length;
   const persona = getActivePersona();
   const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
@@ -912,14 +1239,33 @@ function renderDashboard() {
             ${staffSubtitle}
           </p>
         </div>
-        <div class="flex gap-2">
-          <button type="button" onclick="openSearchModal()" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500">
-            ⌘K 통합검색 체험
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openSearchModal()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500">
+            <span>통합검색</span>
+            <kbd class="lv-kbd">⌘K</kbd>
           </button>
-          <button type="button" onclick="openIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            + 빠른 사건 등록
+          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            <span>+ 빠른 사건 등록</span>
+            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
+      </div>
+
+      <div class="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 focus-within:border-emerald-500">
+        <span class="text-xs text-emerald-400">🔍</span>
+        <input
+          id="dashboard-quick-search"
+          type="text"
+          value="${escapeHtml(state.dashboardQuery)}"
+          oninput="setDashboardQuery(this.value)"
+          placeholder="대시보드 내 검색 (단축키 /): 사건번호, 기일명, 법원, 당사자 초성(ㅎㄱㄷ) 입력 시 매칭 하이라이트..."
+          class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+        />
+        ${
+          state.dashboardQuery
+            ? `<button type="button" onclick="setDashboardQuery('')" class="rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">지우기</button>`
+            : `<kbd class="lv-kbd">/</kbd>`
+        }
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -995,19 +1341,23 @@ function renderDashboard() {
             <button type="button" onclick="switchTab('matters')" class="text-xs text-emerald-400 hover:underline">사건 관리 →</button>
           </div>
           <div class="space-y-2.5">
-            ${allHearings
-              .map(
-                (h) => `
+            ${
+              allHearings.length === 0
+                ? `<p class="rounded-xl bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">검색 조건에 맞는 다가오는 기일이 없습니다.</p>`
+                : allHearings
+                    .map(
+                      (h) => `
               <button type="button" onclick="openMatter('${h.matterId}')" class="block w-full rounded-xl border border-slate-800 bg-slate-950/75 p-3 text-left hover:border-slate-600">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-medium text-white">${escapeHtml(h.caseNo)} · ${escapeHtml(h.hearingType)}</span>
+                  <span class="text-sm font-medium text-white">${highlightMatchHtml(h.caseNo, state.dashboardQuery)} · ${highlightMatchHtml(h.hearingType, state.dashboardQuery)}</span>
                   <span class="text-xs font-medium tabular-nums text-sky-300">${formatKst(h.scheduledAt)}</span>
                 </div>
-                <p class="mt-1 text-xs text-slate-400">${escapeHtml(h.courtName)} ${escapeHtml(h.courtroom)} · ${escapeHtml(h.matterTitle)}</p>
+                <p class="mt-1 text-xs text-slate-400">${highlightMatchHtml(h.courtName, state.dashboardQuery)} ${highlightMatchHtml(h.courtroom, state.dashboardQuery)} · ${highlightMatchHtml(h.matterTitle, state.dashboardQuery)}</p>
               </button>
             `
-              )
-              .join("")}
+                    )
+                    .join("")
+            }
           </div>
         </section>
 
@@ -1017,21 +1367,24 @@ function renderDashboard() {
             <button type="button" onclick="switchTab('security')" class="text-xs text-emerald-400 hover:underline">${persona.role === "staff" ? "내 권한 · 보안 현황 →" : "권한 매핑 · 보안 로그 →"}</button>
           </div>
           <div class="space-y-2">
-            ${state.auditLogs
-              .slice(0, 6)
-              .map((log) => {
-                const meta = getAuditActionMeta(log.action);
-                return `
+            ${
+              recentAuditItems.length === 0
+                ? `<p class="rounded-xl bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">검색 조건에 맞는 활동 기록이 없습니다.</p>`
+                : recentAuditItems
+                    .map((log) => {
+                      const meta = getAuditActionMeta(log.action);
+                      return `
               <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-xs">
                 <div class="flex min-w-0 items-center gap-2">
-                  <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
-                  <span class="truncate text-slate-300">${escapeHtml(log.target)}</span>
+                  <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}">${highlightMatchHtml(meta.label, state.dashboardQuery)}</span>
+                  <span class="truncate text-slate-300">${highlightMatchHtml(log.target, state.dashboardQuery)}</span>
                 </div>
-                <span class="shrink-0 text-[11px] text-slate-500">${escapeHtml(log.actor)} · ${escapeHtml(log.time)}</span>
+                <span class="shrink-0 text-[11px] text-slate-500">${highlightMatchHtml(log.actor, state.dashboardQuery)} · ${escapeHtml(log.time)}</span>
               </div>
             `;
-              })
-              .join("")}
+                    })
+                    .join("")
+            }
           </div>
         </section>
       </div>
@@ -1047,21 +1400,33 @@ function renderFilterThHtml(tableKind, colKey, label, filtersMap, sortState) {
   const isSorted = sortState && sortState.key === colKey;
   const sortIcon = isSorted ? (sortState.dir === "asc" ? " ▲" : " ▼") : "";
   return `
-    <th class="px-2.5 py-2.5 text-left">
-      <button
-        type="button"
-        data-col-filter-btn="${tableKind}:${colKey}"
-        onclick="openColFilterPopover(event, '${tableKind}', '${colKey}')"
-        class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition ${
-          isFiltered || isSorted
-            ? "bg-emerald-500/20 text-emerald-300"
-            : "text-slate-300 hover:bg-slate-800 hover:text-white"
-        }"
-        title="${escapeHtml(label)} 열 필터 / 정렬"
-      >
-        <span>${escapeHtml(label)}${sortIcon}</span>
-        <span class="${isFiltered ? "text-emerald-300" : "opacity-45"} text-[10px]">▼</span>
-      </button>
+    <th
+      draggable="true"
+      data-col-th="${tableKind}:${colKey}"
+      ondragstart="handleColDragStart(event, '${tableKind}', '${colKey}')"
+      ondragover="handleColDragOver(event, '${tableKind}', '${colKey}')"
+      ondragleave="handleColDragLeave(event)"
+      ondrop="handleColDrop(event, '${tableKind}', '${colKey}')"
+      ondragend="handleColDragEnd(event)"
+      class="group select-none px-2 py-2.5 text-left transition-colors"
+    >
+      <div class="inline-flex items-center gap-0.5">
+        <span class="cursor-grab text-[11px] text-slate-600 group-hover:text-slate-400 active:cursor-grabbing" title="드래그하여 열 순서 변경 (자동 저장)">⋮⋮</span>
+        <button
+          type="button"
+          data-col-filter-btn="${tableKind}:${colKey}"
+          onclick="openColFilterPopover(event, '${tableKind}', '${colKey}')"
+          class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition ${
+            isFiltered || isSorted
+              ? "bg-emerald-500/20 text-emerald-300"
+              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+          }"
+          title="${escapeHtml(label)} 열 필터 / 정렬 (드래그 시 순서 변경)"
+        >
+          <span>${escapeHtml(label)}${sortIcon}</span>
+          <span class="${isFiltered ? "text-emerald-300" : "opacity-45"} text-[10px]">▼</span>
+        </button>
+      </div>
     </th>
   `;
 }
@@ -1119,9 +1484,195 @@ function renderExcelSingleHtml(matterId, field, val, ph, type = "text", mono = f
   `;
 }
 
+function renderInlineNewMatterCellHtml(colKey) {
+  switch (colKey) {
+    case "caseNo":
+      return `<td class="px-2.5 py-2">
+        <div class="flex min-w-[180px] gap-1">
+          <input id="nm-case" type="text" placeholder="사건번호 (또는 번호/사건명)" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
+          <input id="nm-title" type="text" placeholder="사건명" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
+        </div>
+      </td>`;
+    case "client":
+      return `<td class="px-2.5 py-2"><input id="nm-client" type="text" placeholder="의뢰인 / 지위" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "opponent":
+      return `<td class="px-2.5 py-2"><input id="nm-opp" type="text" placeholder="상대방" class="w-full min-w-[100px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "court":
+      return `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="기관 / 부서" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "hearing":
+      return `<td class="px-2.5 py-2 text-[11px] text-slate-400">추가 후 입력</td>`;
+    case "category":
+      return `<td class="px-2.5 py-2">
+        <div class="flex items-center gap-1">
+          <select id="nm-subcat" class="rounded border border-emerald-600/60 bg-slate-950 px-1.5 py-1 text-xs text-white">
+            ${["민사", "상사", "형사", "가사", "행정", "기타"].map((sc) => `<option value="${sc}">${sc}</option>`).join("")}
+          </select>
+          <label class="flex items-center gap-1 text-[11px] text-slate-200">
+            <input id="nm-elec" type="checkbox" checked /> ELEC
+          </label>
+        </div>
+      </td>`;
+    case "lawyers":
+      return `<td class="px-2.5 py-2"><input id="nm-lawyers" type="text" placeholder="수임 / 수행" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "managementNo":
+      return `<td class="px-2.5 py-2"><input id="nm-mgmt" type="text" placeholder="LV-2026-..." class="w-28 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`;
+    case "retainedOn":
+      return `<td class="px-2.5 py-2"><input id="nm-retained" type="date" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    default:
+      return `<td class="px-2.5 py-2">-</td>`;
+  }
+}
+
+function renderMatterCellHtml(m, colKey, edit) {
+  const q = state.matterQuery;
+  const clientP = m.parties.find((p) => p.role === "의뢰인");
+  const oppP = m.parties.filter((p) => p.role === "상대방");
+  const oppText = oppP.map((p) => p.name).join(", ");
+  const nextH = m.hearings[0];
+  const hBadge = nextH ? formatHearingBadge(nextH.scheduledAt) : null;
+  const unacked = m.hearings.filter((h) => h.changeState !== "confirmed").length;
+
+  switch (colKey) {
+    case "caseNo":
+      return `<td class="px-3 py-2">${
+        edit
+          ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
+          : `<div class="max-w-[230px] truncate">
+              <span class="font-mono font-semibold tabular-nums text-emerald-300">${highlightMatchHtml(m.caseNo, q)}</span>
+              ${unacked > 0 ? `<span class="ml-1 rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-semibold text-amber-300">Ack ${unacked}</span>` : ""}
+              <p class="truncate text-slate-200">${highlightMatchHtml(m.title, q)}</p>
+            </div>`
+      }</td>`;
+    case "client":
+      return `<td class="px-3 py-2">${
+        edit
+          ? renderExcelPairHtml(
+              m.id,
+              "client",
+              clientP?.name || "",
+              clientP?.position || m.clientPosition || "",
+              "의뢰인",
+              "지위",
+              "의뢰인 / 지위"
+            )
+          : clientP
+          ? `<span class="font-medium text-white">${highlightMatchHtml(clientP.name, q)}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${highlightMatchHtml(clientP.position || m.clientPosition || "", q)}</span>`
+          : '<span class="text-slate-500">-</span>'
+      }</td>`;
+    case "opponent":
+      return `<td class="px-3 py-2 text-slate-300">${
+        edit
+          ? renderExcelSingleHtml(m.id, "opponent", oppText, "상대방")
+          : highlightMatchHtml(oppText || "-", q)
+      }</td>`;
+    case "court":
+      return `<td class="px-3 py-2 text-slate-300">${
+        edit
+          ? renderExcelPairHtml(m.id, "court", m.courtName || "", m.courtDepartment || "", "계속기관", "계속부서", "기관 / 부서")
+          : highlightMatchHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "-", q)
+      }</td>`;
+    case "hearing":
+      return `<td class="px-3 py-2 tabular-nums">${
+        edit
+          ? renderExcelPairHtml(
+              m.id,
+              "hearing",
+              nextH?.hearingType || "",
+              hBadge ? hBadge.kstDate : "",
+              "기일명",
+              "YYYY-MM-DD",
+              "기일명 / YYYY-MM-DD"
+            )
+          : hBadge
+          ? `<span class="mr-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+              hBadge.urgent ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+            }">${hBadge.dLabel}</span><span class="text-slate-200">${highlightMatchHtml(nextH.hearingType, q)} · ${hBadge.text}</span>`
+          : '<span class="text-slate-500">-</span>'
+      }</td>`;
+    case "category":
+      return `<td class="px-3 py-2">${
+        edit
+          ? `<div class="flex items-center gap-1.5">
+              <select onchange="commitMatterSingleCell(this, '${m.id}', 'subCategory')" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
+                ${["민사", "상사", "형사", "가사", "행정", "기타"]
+                  .map((sc) => `<option value="${sc}" ${m.subCategory === sc ? "selected" : ""}>${sc}</option>`)
+                  .join("")}
+              </select>
+              <label class="flex cursor-pointer items-center gap-1 text-[11px] text-slate-300">
+                <input type="checkbox" ${m.isElectronic ? "checked" : ""} onchange="commitMatterElec('${m.id}', this.checked)" class="accent-emerald-500" />
+                ELEC
+              </label>
+            </div>`
+          : `${m.isElectronic ? '<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${highlightMatchHtml(m.subCategory, q)}</span>`
+      }</td>`;
+    case "lawyers":
+      return `<td class="px-3 py-2 text-slate-300">${
+        edit
+          ? renderExcelPairHtml(m.id, "lawyers", m.retainingLawyer || "", m.handlingLawyer || "", "수임", "수행", "수임 / 수행")
+          : `${highlightMatchHtml(m.retainingLawyer || "-", q)} / ${highlightMatchHtml(m.handlingLawyer || "-", q)}`
+      }</td>`;
+    case "managementNo":
+      return `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "managementNo", m.managementNo || "", "관리번호", "text", true)
+          : highlightMatchHtml(m.managementNo || "-", q)
+      }</td>`;
+    case "retainedOn":
+      return `<td class="px-3 py-2 tabular-nums text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "retainedOn", m.retainedOn || "", "", "date")
+          : highlightMatchHtml(m.retainedOn || "-", q)
+      }</td>`;
+    case "assistantStaff":
+      return `<td class="px-3 py-2 text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "assistantStaff", m.assistantStaff || "", "보조")
+          : highlightMatchHtml(m.assistantStaff || "-", q)
+      }</td>`;
+    case "assignedDepartment":
+      return `<td class="px-3 py-2 text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "assignedDepartment", m.assignedDepartment || "", "담당부서")
+          : highlightMatchHtml(m.assignedDepartment || "-", q)
+      }</td>`;
+    case "externalKey":
+      return `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "externalKey", m.externalKey || "", "키값", "text", true)
+          : highlightMatchHtml(m.externalKey || "-", q)
+      }</td>`;
+    case "relatedCaseNo":
+      return `<td class="px-3 py-2 font-mono text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "relatedCaseNo", m.relatedCaseNo || "", "관련사건", "text", true)
+          : highlightMatchHtml(m.relatedCaseNo || "-", q)
+      }</td>`;
+    case "resultNote":
+      return `<td class="px-3 py-2 text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "resultNote", m.resultNote || "", "특이[결과]")
+          : highlightMatchHtml(m.resultNote || "-", q)
+      }</td>`;
+    case "registeredAt":
+      return `<td class="px-3 py-2 tabular-nums text-slate-400">${
+        edit
+          ? renderExcelSingleHtml(m.id, "registeredByName", m.registeredByName || "", "등록인")
+          : `${escapeHtml(m.registeredAt || "-")} / ${highlightMatchHtml(m.registeredByName || "-", q)}`
+      }</td>`;
+    case "spare1":
+      return `<td class="px-3 py-2 text-slate-400">${
+        edit
+          ? renderExcelPairHtml(m.id, "spare", m.spare1 || "", m.spare2 || "", "Spare1", "Spare2", "Spare1 / Spare2")
+          : highlightMatchHtml([m.spare1, m.spare2].filter(Boolean).join(" / ") || "-", q)
+      }</td>`;
+    default:
+      return `<td class="px-3 py-2">-</td>`;
+  }
+}
+
 function renderMattersTableHtml(filtered) {
   const c = state.visibleCols;
-  const visCols = MATTER_COLUMNS.filter((col) => c[col.key]);
+  const visCols = getOrderedColumns("matters").filter((col) => c[col.key]);
 
   if (filtered.length === 0 && !(state.matterEditMode && state.showNewMatterRow)) {
     return `
@@ -1157,68 +1708,7 @@ function renderMattersTableHtml(filtered) {
               state.matterEditMode && state.showNewMatterRow
                 ? `
               <tr class="bg-emerald-950/35">
-                ${
-                  c.caseNo
-                    ? `<td class="px-2.5 py-2">
-                        <div class="flex min-w-[180px] gap-1">
-                          <input id="nm-case" type="text" placeholder="사건번호 (또는 번호/사건명)" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
-                          <input id="nm-title" type="text" placeholder="사건명" class="w-1/2 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
-                        </div>
-                      </td>`
-                    : ""
-                }
-                ${
-                  c.client
-                    ? `<td class="px-2.5 py-2"><input id="nm-client" type="text" placeholder="의뢰인 / 지위" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${
-                  c.opponent
-                    ? `<td class="px-2.5 py-2"><input id="nm-opp" type="text" placeholder="상대방" class="w-full min-w-[100px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${
-                  c.court
-                    ? `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="기관 / 부서" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${c.hearing ? `<td class="px-2.5 py-2 text-[11px] text-slate-400">추가 후 입력</td>` : ""}
-                ${
-                  c.category
-                    ? `<td class="px-2.5 py-2">
-                        <div class="flex items-center gap-1">
-                          <select id="nm-subcat" class="rounded border border-emerald-600/60 bg-slate-950 px-1.5 py-1 text-xs text-white">
-                            ${["민사", "상사", "형사", "가사", "행정", "기타"].map((sc) => `<option value="${sc}">${sc}</option>`).join("")}
-                          </select>
-                          <label class="flex items-center gap-1 text-[11px] text-slate-200">
-                            <input id="nm-elec" type="checkbox" checked /> ELEC
-                          </label>
-                        </div>
-                      </td>`
-                    : ""
-                }
-                ${
-                  c.lawyers
-                    ? `<td class="px-2.5 py-2"><input id="nm-lawyers" type="text" placeholder="수임 / 수행" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${
-                  c.managementNo
-                    ? `<td class="px-2.5 py-2"><input id="nm-mgmt" type="text" placeholder="LV-2026-..." class="w-28 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${
-                  c.retainedOn
-                    ? `<td class="px-2.5 py-2"><input id="nm-retained" type="date" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`
-                    : ""
-                }
-                ${c.assistantStaff ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.assignedDepartment ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.externalKey ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.relatedCaseNo ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.resultNote ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.registeredAt ? `<td class="px-2.5 py-2">-</td>` : ""}
-                ${c.spare1 ? `<td class="px-2.5 py-2">-</td>` : ""}
+                ${visCols.map((col) => renderInlineNewMatterCellHtml(col.key)).join("")}
                 <td class="px-2.5 py-2 text-right">
                   <button type="button" onclick="addInlineMatterRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">
                     ✓ 추가
@@ -1228,14 +1718,9 @@ function renderMattersTableHtml(filtered) {
                 : ""
             }
             ${filtered
-              .map((m) => {
+              .map((m, idx) => {
                 const isSelected = state.detailModal?.kind === "matter" && state.detailModal.id === m.id;
-                const clientP = m.parties.find((p) => p.role === "의뢰인");
-                const oppP = m.parties.filter((p) => p.role === "상대방");
-                const oppText = oppP.map((p) => p.name).join(", ");
-                const nextH = m.hearings[0];
-                const hBadge = nextH ? formatHearingBadge(nextH.scheduledAt) : null;
-                const unacked = m.hearings.filter((h) => h.changeState !== "confirmed").length;
+                const isKbFocused = !state.matterEditMode && state.focusedMatterRowIdx === idx;
                 const edit = state.matterEditMode;
                 const confirmingDel = state.matterConfirmDeleteId === m.id;
 
@@ -1245,189 +1730,16 @@ function renderMattersTableHtml(filtered) {
                     class="${
                       edit
                         ? "hover:bg-slate-800/35"
-                        : `cursor-pointer ${isSelected ? "bg-emerald-950/40" : "hover:bg-slate-800/50"}`
+                        : `cursor-pointer ${
+                            isKbFocused
+                              ? "bg-emerald-950/50 ring-1 ring-inset ring-emerald-500/60"
+                              : isSelected
+                              ? "bg-emerald-950/40"
+                              : "hover:bg-slate-800/50"
+                          }`
                     }"
                   >
-                    ${
-                      c.caseNo
-                        ? `<td class="px-3 py-2">${
-                            edit
-                              ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
-                              : `<div class="max-w-[230px] truncate">
-                                  <span class="font-mono font-semibold tabular-nums text-emerald-300">${escapeHtml(m.caseNo)}</span>
-                                  ${unacked > 0 ? `<span class="ml-1 rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-semibold text-amber-300">Ack ${unacked}</span>` : ""}
-                                  <p class="truncate text-slate-200">${escapeHtml(m.title)}</p>
-                                </div>`
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.client
-                        ? `<td class="px-3 py-2">${
-                            edit
-                              ? renderExcelPairHtml(
-                                  m.id,
-                                  "client",
-                                  clientP?.name || "",
-                                  clientP?.position || m.clientPosition || "",
-                                  "의뢰인",
-                                  "지위",
-                                  "의뢰인 / 지위"
-                                )
-                              : clientP
-                              ? `<span class="font-medium text-white">${escapeHtml(clientP.name)}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${escapeHtml(clientP.position || m.clientPosition || "")}</span>`
-                              : '<span class="text-slate-500">-</span>'
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.opponent
-                        ? `<td class="px-3 py-2 text-slate-300">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "opponent", oppText, "상대방")
-                              : escapeHtml(oppText || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.court
-                        ? `<td class="px-3 py-2 text-slate-300">${
-                            edit
-                              ? renderExcelPairHtml(m.id, "court", m.courtName || "", m.courtDepartment || "", "계속기관", "계속부서", "기관 / 부서")
-                              : escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.hearing
-                        ? `<td class="px-3 py-2 tabular-nums">${
-                            edit
-                              ? renderExcelPairHtml(
-                                  m.id,
-                                  "hearing",
-                                  nextH?.hearingType || "",
-                                  hBadge ? hBadge.kstDate : "",
-                                  "기일명",
-                                  "YYYY-MM-DD",
-                                  "기일명 / YYYY-MM-DD"
-                                )
-                              : hBadge
-                              ? `<span class="mr-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                  hBadge.urgent ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
-                                }">${hBadge.dLabel}</span><span class="text-slate-200">${escapeHtml(nextH.hearingType)} · ${hBadge.text}</span>`
-                              : '<span class="text-slate-500">-</span>'
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.category
-                        ? `<td class="px-3 py-2">${
-                            edit
-                              ? `<div class="flex items-center gap-1.5">
-                                  <select onchange="commitMatterSingleCell(this, '${m.id}', 'subCategory')" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
-                                    ${["민사", "상사", "형사", "가사", "행정", "기타"]
-                                      .map((sc) => `<option value="${sc}" ${m.subCategory === sc ? "selected" : ""}>${sc}</option>`)
-                                      .join("")}
-                                  </select>
-                                  <label class="flex cursor-pointer items-center gap-1 text-[11px] text-slate-300">
-                                    <input type="checkbox" ${m.isElectronic ? "checked" : ""} onchange="commitMatterElec('${m.id}', this.checked)" class="accent-emerald-500" />
-                                    ELEC
-                                  </label>
-                                </div>`
-                              : `${m.isElectronic ? '<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>`
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.lawyers
-                        ? `<td class="px-3 py-2 text-slate-300">${
-                            edit
-                              ? renderExcelPairHtml(m.id, "lawyers", m.retainingLawyer || "", m.handlingLawyer || "", "수임", "수행", "수임 / 수행")
-                              : `${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")}`
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.managementNo
-                        ? `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "managementNo", m.managementNo || "", "관리번호", "text", true)
-                              : escapeHtml(m.managementNo || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.retainedOn
-                        ? `<td class="px-3 py-2 tabular-nums text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "retainedOn", m.retainedOn || "", "", "date")
-                              : escapeHtml(m.retainedOn || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.assistantStaff
-                        ? `<td class="px-3 py-2 text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "assistantStaff", m.assistantStaff || "", "보조")
-                              : escapeHtml(m.assistantStaff || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.assignedDepartment
-                        ? `<td class="px-3 py-2 text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "assignedDepartment", m.assignedDepartment || "", "담당부서")
-                              : escapeHtml(m.assignedDepartment || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.externalKey
-                        ? `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "externalKey", m.externalKey || "", "키값", "text", true)
-                              : escapeHtml(m.externalKey || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.relatedCaseNo
-                        ? `<td class="px-3 py-2 font-mono text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "relatedCaseNo", m.relatedCaseNo || "", "관련사건", "text", true)
-                              : escapeHtml(m.relatedCaseNo || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.resultNote
-                        ? `<td class="px-3 py-2 text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "resultNote", m.resultNote || "", "특이[결과]")
-                              : escapeHtml(m.resultNote || "-")
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.registeredAt
-                        ? `<td class="px-3 py-2 tabular-nums text-slate-400">${
-                            edit
-                              ? renderExcelSingleHtml(m.id, "registeredByName", m.registeredByName || "", "등록인")
-                              : `${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}`
-                          }</td>`
-                        : ""
-                    }
-                    ${
-                      c.spare1
-                        ? `<td class="px-3 py-2 text-slate-400">${
-                            edit
-                              ? renderExcelPairHtml(m.id, "spare", m.spare1 || "", m.spare2 || "", "Spare1", "Spare2", "Spare1 / Spare2")
-                              : escapeHtml([m.spare1, m.spare2].filter(Boolean).join(" / ") || "-")
-                          }</td>`
-                        : ""
-                    }
+                    ${visCols.map((col) => renderMatterCellHtml(m, col.key, edit)).join("")}
                     ${
                       edit
                         ? `<td class="px-3 py-2 text-right">
@@ -1499,15 +1811,17 @@ function renderMatters() {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
-            <button type="button" onclick="setMatterEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!state.matterEditMode ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
-              👁 보기 모드
+            <button type="button" onclick="setMatterEditMode(false)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${!state.matterEditMode ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
+              <span>👁 보기 모드</span>
             </button>
-            <button type="button" onclick="setMatterEditMode(true)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${state.matterEditMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
-              ✎ 편집 모드
+            <button type="button" onclick="setMatterEditMode(true)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${state.matterEditMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
+              <span>✎ 편집 모드</span>
+              <kbd class="lv-kbd opacity-75">E</kbd>
             </button>
           </div>
-          <button type="button" onclick="openIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            + 빠른 사건 등록
+          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            <span>+ 빠른 사건 등록</span>
+            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
       </div>
@@ -1572,9 +1886,9 @@ function renderMatters() {
               <button type="button" onclick="applyColPreset('core')" class="rounded-md px-2.5 py-1 text-[11px] font-medium ${
                 state.colPresetId === "core" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
               }">핵심 열 보기</button>
-              <button type="button" onclick="applyColPreset('all')" class="rounded-md px-2.5 py-1 text-[11px] font-medium ${
+              <button type="button" onclick="applyColPreset('all')" class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium ${
                 state.colPresetId === "all" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
-              }">전체 열 보기</button>
+              }"><span>전체 열 보기</span><kbd class="lv-kbd opacity-70">V</kbd></button>
               ${state.savedColPresets
                 .map(
                   (preset) => `
@@ -1593,6 +1907,11 @@ function renderMatters() {
             <button type="button" id="btn-toggle-col-picker" onclick="toggleColPicker()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white">
               열 선택
             </button>
+            ${
+              isCustomColOrder("matters")
+                ? `<button type="button" onclick="resetColOrder('matters')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white" title="드래그로 바꾼 열 순서를 기본값으로 복원">↺ 열 순서 초기화</button>`
+                : ""
+            }
             ${
               state.colPickerOpen
                 ? `<div class="absolute top-9 right-0 z-30 w-72 rounded-xl border border-slate-700 bg-slate-900 p-3.5 shadow-2xl">
@@ -1786,11 +2105,138 @@ function renderMatterDetail() {
   `;
 }
 
+function renderInlineNewClientCellHtml(colKey) {
+  switch (colKey) {
+    case "type":
+      return `<td class="px-3 py-2">${
+        state.clientInputMode === "delimited"
+          ? '<span class="text-[11px] text-slate-400">다음 칸 구분입력</span>'
+          : `<select id="nc-type" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white"><option value="person">개인</option><option value="corp">법인</option></select>`
+      }</td>`;
+    case "name":
+      return `<td class="px-3 py-2"><input id="nc-name" type="text" placeholder="${state.clientInputMode === "delimited" ? "법인 / (주)새롬" : "성명 / 법인명 *"}" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "assignedLawyer":
+      return `<td class="px-3 py-2"><input id="nc-lawyer" type="text" placeholder="담당 변호사" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "linkedMatters":
+      return `<td class="px-3 py-2 text-[11px] text-slate-500">자동 연결</td>`;
+    case "phone":
+      return `<td class="px-3 py-2"><input id="nc-phone" type="text" placeholder="${state.clientInputMode === "delimited" ? "연락처 / 주민·사업자번호" : "010-0000-0000"}" class="w-full min-w-[125px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`;
+    case "email":
+      return `<td class="px-3 py-2"><input id="nc-email" type="email" placeholder="이메일" class="w-full min-w-[140px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "address":
+      return `<td class="px-3 py-2"><input id="nc-address" type="text" placeholder="주소" class="w-full min-w-[160px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "idNumber":
+      return `<td class="px-3 py-2"><input id="nc-id" type="text" placeholder="주민/사업자번호" class="w-full min-w-[125px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`;
+    case "companyOrTitle":
+      return `<td class="px-3 py-2"><input id="nc-company" type="text" placeholder="소속 · 직책" class="w-full min-w-[120px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    case "memo":
+      return `<td class="px-3 py-2"><input id="nc-memo" type="text" placeholder="메모" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+    default:
+      return `<td class="px-3 py-2">-</td>`;
+  }
+}
+
+function renderClientCellHtml(c, colKey, edit, isRevealed) {
+  const q = state.clientQuery;
+  const linked = getClientLinkedMatters(c);
+  const assignedLawyer = getClientAssignedLawyerLabel(c);
+
+  switch (colKey) {
+    case "type":
+      return `<td class="px-3.5 py-2.5 text-slate-300">${
+        edit
+          ? `<select onchange="commitClientField('${c.id}', 'type', this.value)" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
+              <option value="person" ${c.type === "person" ? "selected" : ""}>개인</option>
+              <option value="corp" ${c.type === "corp" ? "selected" : ""}>법인</option>
+            </select>`
+          : `<span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>`
+      }</td>`;
+    case "name":
+      return `<td class="px-3.5 py-2.5 font-medium text-white">${
+        edit
+          ? state.clientInputMode === "delimited"
+            ? `<input type="text" value="${escapeHtml(`${c.type === "corp" ? "법인" : "개인"} / ${c.name}`)}" onchange="commitClientDelimitedName(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" title="개인 또는 법인 / 성명" class="w-full min-w-[160px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+            : `<input type="text" value="${escapeHtml(c.name)}" onchange="commitClientField('${c.id}', 'name', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : highlightMatchHtml(c.name, q)
+      }</td>`;
+    case "assignedLawyer":
+      return `<td class="px-3.5 py-2.5 text-slate-200">${
+        edit
+          ? `<input type="text" value="${escapeHtml(c.assignedLawyer || "")}" placeholder="${escapeHtml(assignedLawyer)}" onchange="commitClientField('${c.id}', 'assignedLawyer', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[110px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : `<span class="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">${highlightMatchHtml(assignedLawyer, q)}</span>`
+      }</td>`;
+    case "linkedMatters":
+      return `<td class="px-3.5 py-2.5" onclick="event.stopPropagation()">${
+        linked.length === 0
+          ? '<span class="text-slate-500">-</span>'
+          : `<div class="flex flex-wrap gap-1">${linked
+              .map(
+                (lm) => `
+              <button
+                type="button"
+                onclick="openDetailModal('matter', '${lm.id}')"
+                title="${escapeHtml(lm.title)}"
+                class="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-200 hover:border-emerald-500/60"
+              >
+                <span class="font-mono text-emerald-300">${highlightMatchHtml(lm.caseNo, q)}</span>
+                <span class="max-w-[110px] truncate text-slate-400">${highlightMatchHtml(lm.title, q)}</span>
+              </button>`
+              )
+              .join("")}</div>`
+      }</td>`;
+    case "phone":
+      return `<td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">${
+        edit
+          ? state.clientInputMode === "delimited"
+            ? `<input type="text" value="${isRevealed ? escapeHtml(`${c.phone} / ${c.idNumber}`) : ""}" placeholder="${escapeHtml(`${c.phoneMasked} / ${c.idMasked}`)}" onchange="commitClientDelimitedPii(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[180px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+            : `<input type="text" value="${isRevealed ? escapeHtml(c.phone) : ""}" placeholder="${escapeHtml(c.phoneMasked || "새 연락처")}" onchange="commitClientField('${c.id}', 'phone', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+          : isRevealed
+          ? highlightMatchHtml(c.phone, q)
+          : highlightMatchHtml(c.phoneMasked, q)
+      }</td>`;
+    case "email":
+      return `<td class="px-3.5 py-2.5 text-slate-300">${
+        edit
+          ? `<input type="email" value="${escapeHtml(c.email || "")}" placeholder="이메일" onchange="commitClientField('${c.id}', 'email', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[150px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : highlightMatchHtml(c.email || "-", q)
+      }</td>`;
+    case "address":
+      return `<td class="max-w-[240px] truncate px-3.5 py-2.5 text-slate-300" title="${escapeHtml(c.address || "")}">${
+        edit
+          ? `<input type="text" value="${escapeHtml(c.address || "")}" placeholder="주소" onchange="commitClientField('${c.id}', 'address', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[170px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : highlightMatchHtml(c.address || "-", q)
+      }</td>`;
+    case "idNumber":
+      return `<td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">${
+        edit
+          ? `<input type="text" value="${isRevealed ? escapeHtml(c.idNumber) : ""}" placeholder="${escapeHtml(c.idMasked || "식별번호")}" onchange="commitClientField('${c.id}', 'idNumber', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[130px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
+          : isRevealed
+          ? highlightMatchHtml(c.idNumber, q)
+          : highlightMatchHtml(c.idMasked, q)
+      }</td>`;
+    case "companyOrTitle":
+      return `<td class="max-w-[180px] truncate px-3.5 py-2.5 text-slate-300">${
+        edit
+          ? `<input type="text" value="${escapeHtml(c.companyOrTitle || "")}" placeholder="소속 · 직책" onchange="commitClientField('${c.id}', 'companyOrTitle', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[130px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : highlightMatchHtml(c.companyOrTitle || "-", q)
+      }</td>`;
+    case "memo":
+      return `<td class="max-w-[200px] truncate px-3.5 py-2.5 text-slate-400" title="${escapeHtml(c.memo || "")}">${
+        edit
+          ? `<input type="text" value="${escapeHtml(c.memo || "")}" placeholder="메모" onchange="commitClientField('${c.id}', 'memo', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
+          : highlightMatchHtml(c.memo || "-", q)
+      }</td>`;
+    default:
+      return `<td class="px-3.5 py-2.5">-</td>`;
+  }
+}
+
 function renderClients() {
   const persona = getActivePersona();
   const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
   const rows = getFilteredClients();
   const edit = state.clientEditMode;
+  const orderedCols = getOrderedColumns("clients");
   const activeColFilterCount = Object.values(state.clientColFilters).filter(Array.isArray).length;
   const allVisibleRevealed =
     rows.length > 0 && rows.every((c) => Boolean(state.revealedClients[c.id]));
@@ -1804,7 +2250,7 @@ function renderClients() {
             <span id="clients-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">${rows.length} / ${state.clients.length}명</span>
           </div>
           <p class="mt-0.5 text-xs text-slate-400">
-            <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · PII 복호화 시 감사로그 자동 기록 · 열 제목 클릭 필터 · 행 클릭 시 상세 모달
+            <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 담당 변호사 · 연결 사건 · 주소/이메일 포함 · 열 드래그 순서 변경 자동 저장
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -1813,24 +2259,27 @@ function renderClients() {
             id="btn-toggle-all-pii"
             onclick="toggleRevealAllPii()"
             ${rows.length === 0 ? "disabled" : ""}
-            class="rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-40 ${
+            class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-40 ${
               allVisibleRevealed
                 ? "border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
                 : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
             }"
           >
-            ${allVisibleRevealed ? "🙈 전체 PII 가리기" : `👁 전체 PII 복호화 (${rows.length}명)`}
+            <span>${allVisibleRevealed ? "🙈 전체 PII 가리기" : `👁 전체 PII 복호화 (${rows.length}명)`}</span>
+            <kbd class="lv-kbd opacity-75">P</kbd>
           </button>
           <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
             <button type="button" onclick="setClientEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!edit ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
               👁 보기 모드
             </button>
-            <button type="button" onclick="setClientEditMode(true)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${edit ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
-              ✎ 편집 모드
+            <button type="button" onclick="setClientEditMode(true)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${edit ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
+              <span>✎ 편집 모드</span>
+              <kbd class="lv-kbd opacity-75">E</kbd>
             </button>
           </div>
-          <button type="button" onclick="openClientIntakeModal()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            + 새 고객 등록
+          <button type="button" onclick="openClientIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+            <span>+ 새 고객 등록</span>
+            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
       </div>
@@ -1840,16 +2289,23 @@ function renderClients() {
           <div class="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 focus-within:border-emerald-500">
             <span class="text-emerald-400 text-xs">🔍</span>
             <input
+              id="clients-quick-search"
               type="text"
               value="${escapeHtml(state.clientQuery)}"
               oninput="setClientQuery(this.value)"
-              placeholder="성명, 한글 초성(ㅎㄱㄷ), 전화번호 뒷4자리(5678, 4321) 입력..."
+              placeholder="성명, 초성(ㅎㄱㄷ), 담당변호사, 연결사건, 주소/이메일, 전화 뒷4자리(5678) 검색..."
               class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
             />
+            <kbd class="lv-kbd">/</kbd>
           </div>
           ${
-            activeColFilterCount > 0
-              ? `<button type="button" onclick="clearAllClientColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 열 필터 ${activeColFilterCount}개 초기화</button>`
+            activeColFilterCount > 0 || state.clientColSort
+              ? `<button type="button" onclick="clearAllClientColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>`
+              : ""
+          }
+          ${
+            isCustomColOrder("clients")
+              ? `<button type="button" onclick="resetColOrder('clients')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
               : ""
           }
         </div>
@@ -1880,15 +2336,17 @@ function renderClients() {
           <table class="w-full whitespace-nowrap text-left text-xs">
             <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
               <tr>
-                ${CLIENT_COLUMNS.map((col) =>
-                  renderFilterThHtml(
-                    "clients",
-                    col.key,
-                    col.label,
-                    state.clientColFilters,
-                    state.clientColSort
+                ${orderedCols
+                  .map((col) =>
+                    renderFilterThHtml(
+                      "clients",
+                      col.key,
+                      col.label,
+                      state.clientColFilters,
+                      state.clientColSort
+                    )
                   )
-                ).join("")}
+                  .join("")}
                 <th class="px-3.5 py-2.5 text-right">${edit ? "PII · 작업" : "PII 복호화"}</th>
               </tr>
             </thead>
@@ -1897,86 +2355,37 @@ function renderClients() {
                 edit && state.showNewClientRow
                   ? `
                 <tr class="bg-emerald-950/35">
-                  <td class="px-3 py-2">
-                    ${
-                      state.clientInputMode === "delimited"
-                        ? '<span class="text-[11px] text-slate-400">다음 칸 구분입력</span>'
-                        : `<select id="nc-type" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white"><option value="person">개인</option><option value="corp">법인</option></select>`
-                    }
-                  </td>
-                  <td class="px-3 py-2">
-                    <input id="nc-name" type="text" placeholder="${state.clientInputMode === "delimited" ? "법인 / (주)새롬" : "성명 / 법인명 *"}" class="w-full min-w-[140px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
-                  </td>
-                  <td class="px-3 py-2">
-                    <input id="nc-phone" type="text" placeholder="${state.clientInputMode === "delimited" ? "연락처 / 주민·사업자번호" : "010-0000-0000"}" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
-                  </td>
-                  <td class="px-3 py-2">
-                    <input id="nc-id" type="text" placeholder="주민/사업자번호" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" />
-                  </td>
-                  <td class="px-3 py-2">
-                    <input id="nc-memo" type="text" placeholder="메모" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" />
-                  </td>
+                  ${orderedCols.map((col) => renderInlineNewClientCellHtml(col.key)).join("")}
                   <td class="px-3 py-2 text-right">
                     <button type="button" onclick="addInlineClientRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">✓ 추가</button>
                   </td>
                 </tr>`
                   : ""
               }
-              ${rows
-                .map((c) => {
-                  const isRevealed = Boolean(state.revealedClients[c.id]);
-                  const confirmingDel = state.clientConfirmDeleteId === c.id;
-                  return `
+              ${
+                rows.length === 0
+                  ? `<tr><td colspan="${orderedCols.length + 1}" class="px-6 py-12 text-center text-xs text-slate-500">검색 조건 또는 열 필터에 일치하는 고객이 없습니다.</td></tr>`
+                  : rows
+                      .map((c, idx) => {
+                        const isRevealed = Boolean(state.revealedClients[c.id]);
+                        const confirmingDel = state.clientConfirmDeleteId === c.id;
+                        const isKbFocused = !edit && state.focusedClientRowIdx === idx;
+                        return `
                   <tr
-                    ${edit ? "" : `onclick="openDetailModal('client', '${c.id}')"`}
-                    class="${edit ? "hover:bg-slate-900/70" : "cursor-pointer hover:bg-slate-800/50"}"
+                    ${edit ? "" : `data-client-row="${c.id}" onclick="openDetailModal('client', '${c.id}')"`}
+                    class="${
+                      edit
+                        ? "hover:bg-slate-900/70"
+                        : `cursor-pointer ${
+                            isKbFocused
+                              ? "bg-emerald-950/50 ring-1 ring-inset ring-emerald-500/60"
+                              : "hover:bg-slate-800/50"
+                          }`
+                    }"
                   >
-                    <td class="px-3.5 py-2.5 text-slate-300">
-                      ${
-                        edit
-                          ? `<select onchange="commitClientField('${c.id}', 'type', this.value)" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
-                              <option value="person" ${c.type === "person" ? "selected" : ""}>개인</option>
-                              <option value="corp" ${c.type === "corp" ? "selected" : ""}>법인</option>
-                            </select>`
-                          : `<span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>`
-                      }
-                    </td>
-                    <td class="px-3.5 py-2.5 font-medium text-white">
-                      ${
-                        edit
-                          ? state.clientInputMode === "delimited"
-                            ? `<input type="text" value="${escapeHtml(`${c.type === "corp" ? "법인" : "개인"} / ${c.name}`)}" onchange="commitClientDelimitedName(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" title="개인 또는 법인 / 성명" class="w-full min-w-[160px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
-                            : `<input type="text" value="${escapeHtml(c.name)}" onchange="commitClientField('${c.id}', 'name', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
-                          : escapeHtml(c.name)
-                      }
-                    </td>
-                    <td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
-                      ${
-                        edit
-                          ? state.clientInputMode === "delimited"
-                            ? `<input type="text" value="${isRevealed ? escapeHtml(`${c.phone} / ${c.idNumber}`) : ""}" placeholder="${escapeHtml(`${c.phoneMasked} / ${c.idMasked}`)}" onchange="commitClientDelimitedPii(this, '${c.id}')" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[180px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
-                            : `<input type="text" value="${isRevealed ? escapeHtml(c.phone) : ""}" placeholder="${escapeHtml(c.phoneMasked || "새 연락처")}" onchange="commitClientField('${c.id}', 'phone', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
-                          : isRevealed
-                          ? escapeHtml(c.phone)
-                          : escapeHtml(c.phoneMasked)
-                      }
-                    </td>
-                    <td class="px-3.5 py-2.5 font-mono tabular-nums ${isRevealed ? "text-emerald-300" : "text-slate-300"}">
-                      ${
-                        edit
-                          ? `<input type="text" value="${isRevealed ? escapeHtml(c.idNumber) : ""}" placeholder="${escapeHtml(c.idMasked || "식별번호")}" onchange="commitClientField('${c.id}', 'idNumber', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[130px] rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none focus:border-emerald-500" />`
-                          : isRevealed
-                          ? escapeHtml(c.idNumber)
-                          : escapeHtml(c.idMasked)
-                      }
-                    </td>
-                    <td class="max-w-[200px] truncate px-3.5 py-2.5 text-slate-400">
-                      ${
-                        edit
-                          ? `<input type="text" value="${escapeHtml(c.memo || "")}" placeholder="메모" onchange="commitClientField('${c.id}', 'memo', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
-                          : escapeHtml(c.memo || "-")
-                      }
-                    </td>
+                    ${orderedCols
+                      .map((col) => renderClientCellHtml(c, col.key, edit, isRevealed))
+                      .join("")}
                     <td class="px-3.5 py-2.5 text-right" onclick="event.stopPropagation()">
                       <div class="inline-flex items-center gap-1.5">
                         <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
@@ -1997,8 +2406,9 @@ function renderClients() {
                     </td>
                   </tr>
                 `;
-                })
-                .join("")}
+                      })
+                      .join("")
+              }
             </tbody>
           </table>
         </div>
@@ -2178,10 +2588,9 @@ function renderSecurity() {
     { key: "matter", label: "사건·기일" },
   ];
 
-  const filteredAuditLogs = state.auditLogs.filter((log) => {
-    if (state.securityAuditFilter === "all") return true;
-    return getAuditActionMeta(log.action).category === state.securityAuditFilter;
-  });
+  const filteredAuditLogs = getFilteredAuditLogs();
+  const orderedAuditCols = getOrderedColumns("audit");
+  const activeAuditColFilterCount = Object.values(state.auditColFilters).filter(Array.isArray).length;
 
   const staffVisibleList = isStaff ? [persona] : staffList;
 
@@ -2685,11 +3094,11 @@ function renderSecurity() {
         </div>
       </section>
 
-      <!-- 5. Categorized Append-Only Audit Log -->
+      <!-- 5. Categorized Append-Only Audit Log Table (Search + Column Filter/Sort + DnD Order) -->
       <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-semibold text-white">보안 감사 기록 (수정·삭제 불가)</h2>
+            <h2 class="text-sm font-semibold text-white">보안 감사 기록 (수정·삭제 불가 · 열 필터/정렬/순서이동)</h2>
             <p class="mt-0.5 text-xs text-slate-400">
               권한 변경, 개인정보 원문 열람, 계정 차단이 시간순으로 자동 기록됩니다.
             </p>
@@ -2715,28 +3124,90 @@ function renderSecurity() {
           </div>
         </div>
 
-        <div class="space-y-1.5 text-xs tabular-nums">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <div class="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 focus-within:border-emerald-500">
+            <span class="text-xs text-emerald-400">🔍</span>
+            <input
+              id="security-audit-search"
+              type="text"
+              value="${escapeHtml(state.securityAuditQuery)}"
+              oninput="setSecurityAuditQuery(this.value)"
+              placeholder="감사 기록 검색 (단축키 /): 활동 내역, 대상, 수행자(초성 가능) 입력 시 하이라이트..."
+              class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+            />
+            <kbd class="lv-kbd">/</kbd>
+          </div>
           ${
-            filteredAuditLogs.length > 0
-              ? filteredAuditLogs
-                  .map((l) => {
-                    const meta = getAuditActionMeta(l.action);
-                    return `
-                      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950/70 px-3 py-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span title="${escapeHtml(l.action)}" class="rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}">
-                            ${escapeHtml(meta.label)}
-                          </span>
-                          <span class="text-slate-200">${escapeHtml(l.target)}</span>
-                          <span class="hidden font-mono text-[10px] text-slate-500 sm:inline">${escapeHtml(l.action)}</span>
-                        </div>
-                        <span class="text-slate-400">${escapeHtml(l.actor)} · ${escapeHtml(l.time)}</span>
-                      </div>
-                    `;
-                  })
-                  .join("")
-              : `<p class="rounded-lg bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">선택한 분류의 보안 감사 기록이 없습니다.</p>`
+            activeAuditColFilterCount > 0 || state.auditColSort || state.securityAuditFilter !== "all" || state.securityAuditQuery
+              ? `<button type="button" onclick="clearAllAuditColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>`
+              : ""
           }
+          ${
+            isCustomColOrder("audit")
+              ? `<button type="button" onclick="resetColOrder('audit')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
+              : ""
+          }
+        </div>
+
+        <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+          <div class="custom-scroll max-h-80 overflow-auto">
+            <table class="w-full whitespace-nowrap text-left text-xs">
+              <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
+                <tr>
+                  ${orderedAuditCols
+                    .map((col) =>
+                      renderFilterThHtml(
+                        "audit",
+                        col.key,
+                        col.label,
+                        state.auditColFilters,
+                        state.auditColSort
+                      )
+                    )
+                    .join("")}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/75 tabular-nums">
+                ${
+                  filteredAuditLogs.length > 0
+                    ? filteredAuditLogs
+                        .map((l) => {
+                          const meta = getAuditActionMeta(l.action);
+                          const aq = state.securityAuditQuery;
+                          return `
+                            <tr class="hover:bg-slate-900/60">
+                              ${orderedAuditCols
+                                .map((col) => {
+                                  switch (col.key) {
+                                    case "action":
+                                      return `<td class="px-3 py-2">
+                                        <div class="flex items-center gap-2">
+                                          <span title="${escapeHtml(l.action)}" class="rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}">
+                                            ${highlightMatchHtml(meta.label, aq)}
+                                          </span>
+                                          <span class="hidden font-mono text-[10px] text-slate-500 sm:inline">${highlightMatchHtml(l.action, aq)}</span>
+                                        </div>
+                                      </td>`;
+                                    case "target":
+                                      return `<td class="px-3 py-2 text-slate-200">${highlightMatchHtml(l.target, aq)}</td>`;
+                                    case "actor":
+                                      return `<td class="px-3 py-2 text-slate-300">${highlightMatchHtml(l.actor, aq)}</td>`;
+                                    case "time":
+                                      return `<td class="px-3 py-2 text-slate-400">${highlightMatchHtml(l.time, aq)}</td>`;
+                                    default:
+                                      return `<td class="px-3 py-2">-</td>`;
+                                  }
+                                })
+                                .join("")}
+                            </tr>
+                          `;
+                        })
+                        .join("")
+                    : `<tr><td colspan="${orderedAuditCols.length}" class="px-4 py-8 text-center text-xs text-slate-500">선택한 조건에 일치하는 보안 감사 기록이 없습니다.</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>
@@ -2813,6 +3284,109 @@ function renderVaultConcept() {
   `;
 }
 
+function renderShortcutHintBar() {
+  const bar = document.getElementById("shortcut-hint-bar");
+  if (!bar) return;
+  const tabKey =
+    state.activeTab === "matterDetail"
+      ? "matters"
+      : SHORTCUTS_BY_TAB[state.activeTab]
+      ? state.activeTab
+      : "dashboard";
+  const tabHints = SHORTCUTS_BY_TAB[tabKey] || [];
+  const compactHints = [
+    ...tabHints.slice(0, 3),
+    { keys: ["/"], desc: "검색" },
+    { keys: ["⌘K"], desc: "통합검색" },
+  ];
+  bar.innerHTML = `
+    <span class="font-semibold text-emerald-400">단축키</span>
+    ${compactHints
+      .map(
+        (h) => `
+      <span class="inline-flex items-center gap-1 text-slate-300">
+        ${h.keys.map((k) => `<kbd class="lv-kbd">${escapeHtml(k)}</kbd>`).join("")}
+        <span class="text-slate-400">${escapeHtml(h.desc)}</span>
+      </span>
+    `
+      )
+      .join('<span class="text-slate-700">·</span>')}
+    <button type="button" onclick="openShortcutsModal()" class="ml-1 inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-emerald-300 hover:border-emerald-500/60">
+      <kbd class="lv-kbd">?</kbd> 전체 보기
+    </button>
+  `;
+}
+
+function renderShortcutsModal() {
+  const body = document.getElementById("shortcuts-modal-body");
+  if (!body) return;
+  const curKey =
+    state.activeTab === "matterDetail"
+      ? "matters"
+      : SHORTCUTS_BY_TAB[state.activeTab]
+      ? state.activeTab
+      : "dashboard";
+  const tabNames = {
+    dashboard: "대시보드",
+    matters: "사건 관리",
+    clients: "고객 · PII",
+    security: "보안 · 권한매핑",
+  };
+  const orderedSections = [
+    { key: curKey, title: `현재 화면 (${tabNames[curKey] || curKey})`, highlight: true },
+    { key: "global", title: "공통 전역 단축키", highlight: false },
+    ...Object.keys(tabNames)
+      .filter((k) => k !== curKey)
+      .map((k) => ({ key: k, title: tabNames[k], highlight: false })),
+  ];
+
+  body.innerHTML = orderedSections
+    .map(
+      (sec) => `
+    <div class="rounded-xl border ${
+      sec.highlight
+        ? "border-emerald-500/40 bg-emerald-500/10"
+        : "border-slate-800 bg-slate-950/60"
+    } p-3.5">
+      <div class="mb-2 flex items-center justify-between">
+        <h3 class="text-xs font-semibold ${sec.highlight ? "text-emerald-300" : "text-slate-200"}">${escapeHtml(sec.title)}</h3>
+        ${sec.highlight ? '<span class="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">현재 적용 중</span>' : ""}
+      </div>
+      <div class="grid gap-1.5 sm:grid-cols-2">
+        ${(SHORTCUTS_BY_TAB[sec.key] || [])
+          .map(
+            (item) => `
+          <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-2.5 py-1.5">
+            <span class="text-[11px] text-slate-300">${escapeHtml(item.desc)}</span>
+            <span class="inline-flex shrink-0 items-center gap-1">
+              ${item.keys.map((k) => `<kbd class="lv-kbd">${escapeHtml(k)}</kbd>`).join("")}
+            </span>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    </div>
+  `
+    )
+    .join("");
+}
+
+window.openShortcutsModal = function () {
+  renderShortcutsModal();
+  const modal = document.getElementById("shortcuts-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+};
+
+window.closeShortcutsModal = function () {
+  const modal = document.getElementById("shortcuts-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+};
+
 function renderApp() {
   renderNav();
   const root = document.getElementById("app-content");
@@ -2824,6 +3398,7 @@ function renderApp() {
   else if (state.activeTab === "clients") root.innerHTML = renderClients();
   else if (state.activeTab === "security") root.innerHTML = renderSecurity();
   else if (state.activeTab === "vault") root.innerHTML = renderVaultConcept();
+  renderShortcutHintBar();
   if (typeof renderScreenPins === "function") renderScreenPins();
 }
 
@@ -2869,6 +3444,74 @@ window.toggleNewMatterRow = function () {
 
 window.clearAllMatterColFilters = function () {
   state.matterColFilters = {};
+  state.matterColSort = null;
+  renderApp();
+};
+
+window.clearAllAuditColFilters = function () {
+  state.auditColFilters = {};
+  state.auditColSort = null;
+  state.securityAuditFilter = "all";
+  state.securityAuditQuery = "";
+  renderApp();
+};
+
+window.handleColDragStart = function (e, tableKind, colKey) {
+  state.dragColState = { tableKind, colKey };
+  e.dataTransfer.effectAllowed = "move";
+  try {
+    e.dataTransfer.setData("text/plain", `${tableKind}:${colKey}`);
+  } catch {
+    // Ignore
+  }
+  e.currentTarget?.classList.add("col-th-dragging");
+};
+
+window.handleColDragOver = function (e, tableKind, colKey) {
+  if (!state.dragColState || state.dragColState.tableKind !== tableKind || state.dragColState.colKey === colKey) {
+    return;
+  }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  e.currentTarget?.classList.add("col-th-drop-target");
+};
+
+window.handleColDragLeave = function (e) {
+  e.currentTarget?.classList.remove("col-th-drop-target");
+};
+
+window.handleColDrop = function (e, tableKind, targetColKey) {
+  e.preventDefault();
+  e.currentTarget?.classList.remove("col-th-drop-target");
+  const drag = state.dragColState;
+  state.dragColState = null;
+  if (!drag || drag.tableKind !== tableKind || drag.colKey === targetColKey) return;
+
+  const order = [...(state.colOrders[tableKind] || getDefaultColsForTable(tableKind).map((c) => c.key))];
+  const fromIdx = order.indexOf(drag.colKey);
+  const toIdx = order.indexOf(targetColKey);
+  if (fromIdx < 0 || toIdx < 0) return;
+  const [moved] = order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, moved);
+  state.colOrders[tableKind] = order;
+  saveColOrder(tableKind, order);
+  showToast("✓ 열 순서가 변경되어 자동 저장되었습니다.");
+  if (tableKind === "matters") patchMattersWorkspace();
+  else renderApp();
+};
+
+window.handleColDragEnd = function () {
+  state.dragColState = null;
+  document.querySelectorAll(".col-th-dragging, .col-th-drop-target").forEach((el) => {
+    el.classList.remove("col-th-dragging", "col-th-drop-target");
+  });
+};
+
+window.resetColOrder = function (tableKind) {
+  const defaultKeys = getDefaultColsForTable(tableKind).map((c) => c.key);
+  state.colOrders[tableKind] = defaultKeys;
+  saveColOrder(tableKind, defaultKeys);
+  showToast("열 순서가 기본값으로 초기화되었습니다.");
   renderApp();
 };
 
@@ -3127,9 +3770,53 @@ window.confirmDeleteMatter = function (id) {
   renderApp();
 };
 
-window.setClientQuery = function (val) {
-  state.clientQuery = val;
+window.setDashboardQuery = function (val) {
+  const inp = document.getElementById("dashboard-quick-search");
+  const pos = inp?.selectionStart ?? val.length;
+  state.dashboardQuery = val;
   renderApp();
+  const nextInp = document.getElementById("dashboard-quick-search");
+  if (nextInp) {
+    nextInp.focus();
+    try {
+      nextInp.setSelectionRange(pos, pos);
+    } catch {
+      // Ignore
+    }
+  }
+};
+
+window.setClientQuery = function (val) {
+  const inp = document.getElementById("clients-quick-search");
+  const pos = inp?.selectionStart ?? val.length;
+  state.clientQuery = val;
+  state.focusedClientRowIdx = -1;
+  renderApp();
+  const nextInp = document.getElementById("clients-quick-search");
+  if (nextInp) {
+    nextInp.focus();
+    try {
+      nextInp.setSelectionRange(pos, pos);
+    } catch {
+      // Ignore
+    }
+  }
+};
+
+window.setSecurityAuditQuery = function (val) {
+  const inp = document.getElementById("security-audit-search");
+  const pos = inp?.selectionStart ?? val.length;
+  state.securityAuditQuery = val;
+  renderApp();
+  const nextInp = document.getElementById("security-audit-search");
+  if (nextInp) {
+    nextInp.focus();
+    try {
+      nextInp.setSelectionRange(pos, pos);
+    } catch {
+      // Ignore
+    }
+  }
 };
 
 window.setClientEditMode = function (on) {
@@ -3152,6 +3839,7 @@ window.toggleNewClientRow = function () {
 
 window.clearAllClientColFilters = function () {
   state.clientColFilters = {};
+  state.clientColSort = null;
   renderApp();
 };
 
@@ -3237,12 +3925,20 @@ window.addInlineClientRow = function () {
     idNumber = idn;
   }
   const memo = document.getElementById("nc-memo")?.value.trim() || "";
+  const assignedLawyer = document.getElementById("nc-lawyer")?.value.trim() || "이소속 변호사";
+  const email = document.getElementById("nc-email")?.value.trim() || "";
+  const address = document.getElementById("nc-address")?.value.trim() || "";
+  const companyOrTitle = document.getElementById("nc-company")?.value.trim() || "";
   state.clients.unshift({
     id: `c_${Date.now()}`,
     type: cType,
     name: cName,
+    assignedLawyer,
+    companyOrTitle,
     phone: phone || "010-0000-0000",
     phoneMasked: maskPhone(phone || "010-0000-0000"),
+    email,
+    address,
     idNumber: idNumber || "900101-1000000",
     idMasked: maskIdNumber(idNumber || "900101-1000000"),
     memo,
@@ -3301,21 +3997,40 @@ function closeColFilterPopover() {
 }
 
 function getColOptionsAndMeta(tableKind, colKey) {
-  const isMatters = tableKind === "matters";
-  const items = isMatters ? getVisibleMatters() : state.clients;
+  let items;
+  let getter;
+  let colDef;
+  let filtersMap;
+  let sortState;
+
+  if (tableKind === "matters") {
+    items = getVisibleMatters();
+    getter = getMatterColFilterValue;
+    colDef = MATTER_COLUMNS.find((c) => c.key === colKey);
+    filtersMap = state.matterColFilters;
+    sortState = state.matterColSort;
+  } else if (tableKind === "clients") {
+    items = state.clients;
+    getter = getClientColFilterValue;
+    colDef = CLIENT_COLUMNS.find((c) => c.key === colKey);
+    filtersMap = state.clientColFilters;
+    sortState = state.clientColSort;
+  } else {
+    items = state.auditLogs;
+    getter = getAuditColValue;
+    colDef = AUDIT_COLUMNS.find((c) => c.key === colKey);
+    filtersMap = state.auditColFilters;
+    sortState = state.auditColSort;
+  }
+
   const counts = new Map();
   for (const item of items) {
-    const val = isMatters
-      ? getMatterColFilterValue(item, colKey)
-      : getClientColFilterValue(item, colKey);
+    const val = getter(item, colKey);
     counts.set(val, (counts.get(val) ?? 0) + 1);
   }
   const options = [...counts.entries()]
     .map(([value, count]) => ({ value, count }))
-    .sort((a, b) => a.value.localeCompare(b.value, "ko"));
-  const colDef = (isMatters ? MATTER_COLUMNS : CLIENT_COLUMNS).find((c) => c.key === colKey);
-  const filtersMap = isMatters ? state.matterColFilters : state.clientColFilters;
-  const sortState = isMatters ? state.matterColSort : state.clientColSort;
+    .sort((a, b) => compareSortValues(a.value, b.value, "asc"));
   return { options, label: colDef?.label || colKey, filtersMap, sortState };
 }
 
@@ -3368,7 +4083,7 @@ function renderColFilterPopover() {
               <label class="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-slate-800">
                 <span class="flex min-w-0 items-center gap-1.5">
                   <input type="checkbox" ${draftSet.has(opt.value) ? "checked" : ""} onchange="toggleColFilterOpt(this.getAttribute('data-val'), this.checked)" data-val="${escapeHtml(opt.value)}" class="h-3.5 w-3.5 accent-emerald-500" />
-                  <span class="truncate text-[11px] text-slate-200">${escapeHtml(opt.value)}</span>
+                  <span class="truncate text-[11px] text-slate-200">${highlightMatchHtml(opt.value, search)}</span>
                 </span>
                 <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${opt.count}</span>
               </label>
@@ -3443,8 +4158,12 @@ window.applyColSort = function (tableKind, colKey, dir) {
     state.matterColSort = { key: colKey, dir };
     closeColFilterPopover();
     patchMattersWorkspace();
-  } else {
+  } else if (tableKind === "clients") {
     state.clientColSort = { key: colKey, dir };
+    closeColFilterPopover();
+    renderApp();
+  } else {
+    state.auditColSort = { key: colKey, dir };
     closeColFilterPopover();
     renderApp();
   }
@@ -3459,8 +4178,12 @@ window.applyColFilterDraft = function (tableKind, colKey) {
     state.matterColFilters[colKey] = val;
     closeColFilterPopover();
     renderApp();
-  } else {
+  } else if (tableKind === "clients") {
     state.clientColFilters[colKey] = val;
+    closeColFilterPopover();
+    renderApp();
+  } else {
+    state.auditColFilters[colKey] = val;
     closeColFilterPopover();
     renderApp();
   }
@@ -3470,9 +4193,12 @@ window.resetSingleColFilter = function (tableKind, colKey) {
   if (tableKind === "matters") {
     delete state.matterColFilters[colKey];
     if (state.matterColSort?.key === colKey) state.matterColSort = null;
-  } else {
+  } else if (tableKind === "clients") {
     delete state.clientColFilters[colKey];
     if (state.clientColSort?.key === colKey) state.clientColSort = null;
+  } else {
+    delete state.auditColFilters[colKey];
+    if (state.auditColSort?.key === colKey) state.auditColSort = null;
   }
   closeColFilterPopover();
   renderApp();
@@ -3661,16 +4387,16 @@ function renderDetailModal() {
     return;
   }
   const isRevealed = Boolean(state.revealedClients[c.id]);
-  const linked = state.matters.filter((m) =>
-    m.parties.some((p) => p.name === c.name)
-  );
+  const linked = getClientLinkedMatters(c);
+  const assignedLawyer = getClientAssignedLawyerLabel(c);
 
   card.innerHTML = `
     <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-4">
       <div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>
           <h2 class="text-base font-semibold text-white">${escapeHtml(c.name)}</h2>
+          <span class="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">담당: ${escapeHtml(assignedLawyer)}</span>
         </div>
         <p class="mt-0.5 text-xs text-slate-400">원문 열람·수정 시 감사로그가 즉시 기록됩니다.</p>
       </div>
@@ -3687,8 +4413,16 @@ function renderDetailModal() {
             <div><label class="mb-1 block text-slate-400">성명/법인명 *</label><input id="mc-name" required value="${escapeHtml(c.name)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
           </div>
           <div class="grid grid-cols-2 gap-2">
+            <div><label class="mb-1 block text-slate-400">담당 변호사</label><input id="mc-lawyer" value="${escapeHtml(c.assignedLawyer || "")}" placeholder="예: 이소속 변호사" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            <div><label class="mb-1 block text-slate-400">소속 · 직책</label><input id="mc-company" value="${escapeHtml(c.companyOrTitle || "")}" placeholder="소속·직책/유입경로" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
             <div><label class="mb-1 block text-slate-400">연락처 (변경 시 입력)</label><input id="mc-phone" placeholder="${escapeHtml(c.phoneMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
             <div><label class="mb-1 block text-slate-400">식별번호 (변경 시 입력)</label><input id="mc-id" placeholder="${escapeHtml(c.idMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="mb-1 block text-slate-400">이메일</label><input id="mc-email" type="email" value="${escapeHtml(c.email || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            <div><label class="mb-1 block text-slate-400">주소</label><input id="mc-address" value="${escapeHtml(c.address || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
           </div>
           <div><label class="mb-1 block text-slate-400">메모</label><textarea id="mc-memo" rows="3" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">${escapeHtml(c.memo || "")}</textarea></div>
         </form>`
@@ -3702,12 +4436,18 @@ function renderDetailModal() {
             ${isRevealed ? "다시 가리기" : "👁 원문 보기 (로그기록)"}
           </button>
         </div>
+        <dl class="grid gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-xs sm:grid-cols-2">
+          <div><dt class="text-[11px] text-slate-500">담당 변호사</dt><dd class="mt-0.5 font-medium text-sky-300">${escapeHtml(assignedLawyer)}</dd></div>
+          <div><dt class="text-[11px] text-slate-500">소속 · 직책</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.companyOrTitle || "-")}</dd></div>
+          <div><dt class="text-[11px] text-slate-500">이메일</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.email || "-")}</dd></div>
+          <div><dt class="text-[11px] text-slate-500">주소</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.address || "-")}</dd></div>
+        </dl>
         <div>
           <p class="mb-1 text-xs font-semibold text-slate-300">메모</p>
           <p class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-xs text-slate-300">${escapeHtml(c.memo || "등록된 메모가 없습니다.")}</p>
         </div>
         <div>
-          <p class="mb-2 text-xs font-semibold text-slate-300">연결된 사건 (${linked.length}건)</p>
+          <p class="mb-2 text-xs font-semibold text-slate-300">담당 · 연결된 사건 (${linked.length}건)</p>
           <div class="space-y-1.5">
             ${
               linked.length === 0
@@ -3716,7 +4456,7 @@ function renderDetailModal() {
                     .map(
                       (lm) => `
                   <button type="button" onclick="openDetailModal('matter', '${lm.id}')" class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left text-xs hover:border-emerald-500/50">
-                    <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)}</span>
+                    <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)} <span class="text-slate-500">(${escapeHtml(lm.handlingLawyer || "-")})</span></span>
                     <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(lm.clientPosition || "의뢰인")}</span>
                   </button>`
                     )
@@ -3855,6 +4595,10 @@ window.saveClientModalEdit = function (e, clientId) {
   if (!c) return;
   c.type = document.getElementById("mc-type")?.value || c.type;
   c.name = document.getElementById("mc-name")?.value.trim() || c.name;
+  c.assignedLawyer = document.getElementById("mc-lawyer")?.value.trim() || "";
+  c.companyOrTitle = document.getElementById("mc-company")?.value.trim() || "";
+  c.email = document.getElementById("mc-email")?.value.trim() || "";
+  c.address = document.getElementById("mc-address")?.value.trim() || "";
   const newPhone = document.getElementById("mc-phone")?.value.trim();
   const newId = document.getElementById("mc-id")?.value.trim();
   if (newPhone && !newPhone.includes("*")) {
@@ -4090,15 +4834,19 @@ function runDemoSearch(raw) {
 
   for (const c of state.clients) {
     const isPhone = /^\d{4}$/.test(q) && c.phone.replace(/\D/g, "").endsWith(q);
-    const isName =
-      c.name.toLowerCase().includes(qNorm) ||
-      (qCho && extractChosung(c.name).includes(qCho));
-    if (isPhone || isName) {
+    const assignedLawyer = getClientAssignedLawyerLabel(c);
+    const extraHay = `${c.name} ${assignedLawyer} ${c.email || ""} ${c.address || ""} ${c.companyOrTitle || ""} ${c.memo || ""}`.toLowerCase();
+    const isText =
+      extraHay.includes(qNorm) ||
+      (qCho && extractChosung(`${c.name} ${assignedLawyer} ${c.address || ""}`).includes(qCho));
+    if (isPhone || isText) {
       hits.push({
         type: "client",
         id: c.id,
-        title: c.name,
-        sub: isPhone ? `전화번호 끝자리 ${q} (Blind Index 매칭)` : c.memo,
+        title: `${c.name} · 담당: ${assignedLawyer}`,
+        sub: isPhone
+          ? `전화번호 끝자리 ${q} (Blind Index 매칭)`
+          : [c.address, c.email, c.memo].filter(Boolean).join(" · "),
         badge: isPhone ? "뒷4자리" : "고객",
       });
     }
@@ -4113,11 +4861,11 @@ function runDemoSearch(raw) {
     .map(
       (h) => `
     <button type="button" class="search-hit-btn flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-800" data-type="${h.type}" data-id="${h.id}">
-      <div>
-        <p class="text-sm font-medium text-white">${escapeHtml(h.title)}</p>
-        <p class="text-xs text-slate-400">${escapeHtml(h.sub)}</p>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-medium text-white">${highlightMatchHtml(h.title, q)}</p>
+        <p class="truncate text-xs text-slate-400">${highlightMatchHtml(h.sub, q)}</p>
       </div>
-      <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-emerald-300">${escapeHtml(h.badge)}</span>
+      <span class="shrink-0 rounded bg-slate-800 px-2 py-0.5 text-[11px] text-emerald-300">${escapeHtml(h.badge)}</span>
     </button>
   `
     )
@@ -5053,7 +5801,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       window.openSearchModal();
-    } else if (e.key === "Escape") {
+      return;
+    }
+
+    if (e.key === "Escape") {
+      const activeTag = document.activeElement?.tagName;
+      const shortcutsEl = document.getElementById("shortcuts-modal");
+      if (shortcutsEl && !shortcutsEl.classList.contains("hidden")) {
+        window.closeShortcutsModal();
+        return;
+      }
       const securityIntroEl = document.getElementById("security-intro-modal");
       if (securityIntroEl && !securityIntroEl.classList.contains("hidden")) {
         window.closeSecurityIntroModal();
@@ -5090,7 +5847,13 @@ document.addEventListener("DOMContentLoaded", () => {
       closeIntakeModal();
       closeClientIntakeModal();
       closeFeedbackDrawer();
-    } else if (
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+        document.activeElement.blur();
+      }
+      return;
+    }
+
+    if (
       state.detailModal?.kind === "matter" &&
       !state.detailModal.editing &&
       (e.key === "ArrowDown" || e.key === "ArrowUp")
@@ -5099,6 +5862,191 @@ document.addEventListener("DOMContentLoaded", () => {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       e.preventDefault();
       window.navigateMatterModal(e.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+
+    // Ignore single-key shortcuts while typing inside form controls or when a modal/drawer is open
+    const el = document.activeElement;
+    const tag = el?.tagName;
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      el?.isContentEditable ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey
+    ) {
+      return;
+    }
+
+    const anyModalOpen =
+      state.detailModal ||
+      state.captureMode ||
+      !document.getElementById("security-intro-modal")?.classList.contains("hidden") ||
+      !document.getElementById("search-modal")?.classList.contains("hidden") ||
+      !document.getElementById("intake-modal")?.classList.contains("hidden") ||
+      !document.getElementById("client-intake-modal")?.classList.contains("hidden") ||
+      !document.getElementById("capture-lightbox")?.classList.contains("hidden") ||
+      !document.getElementById("capture-composer")?.classList.contains("hidden");
+
+    if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+      e.preventDefault();
+      const sm = document.getElementById("shortcuts-modal");
+      if (sm && !sm.classList.contains("hidden")) window.closeShortcutsModal();
+      else window.openShortcutsModal();
+      return;
+    }
+
+    if (anyModalOpen) return;
+
+    const k = e.key.toLowerCase();
+
+    // Common tab navigation (1..4) and in-page search (/)
+    if (k === "1") {
+      e.preventDefault();
+      window.switchTab("dashboard");
+      return;
+    }
+    if (k === "2") {
+      e.preventDefault();
+      window.switchTab("matters");
+      return;
+    }
+    if (k === "3") {
+      e.preventDefault();
+      window.switchTab("clients");
+      return;
+    }
+    if (k === "4") {
+      e.preventDefault();
+      window.switchTab("security");
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      const targetSearchId =
+        state.activeTab === "matters"
+          ? "matters-quick-search"
+          : state.activeTab === "clients"
+          ? "clients-quick-search"
+          : state.activeTab === "security"
+          ? "security-audit-search"
+          : "dashboard-quick-search";
+      const searchEl = document.getElementById(targetSearchId);
+      if (searchEl) searchEl.focus();
+      else window.openSearchModal();
+      return;
+    }
+
+    // Screen-specific shortcuts
+    if (state.activeTab === "dashboard") {
+      if (k === "n") {
+        e.preventDefault();
+        window.openIntakeModal();
+      } else if (k === "i") {
+        e.preventDefault();
+        window.openSecurityIntroModal();
+      } else if (k === "a") {
+        const firstUnacked = getAllHearings().find((h) => h.changeState !== "confirmed");
+        if (firstUnacked) {
+          e.preventDefault();
+          window.ackDemoHearing(firstUnacked.matterId, firstUnacked.id);
+        }
+      }
+      return;
+    }
+
+    if (state.activeTab === "matters") {
+      const rows = getFilteredMatters();
+      if (k === "n") {
+        e.preventDefault();
+        if (state.matterEditMode) window.toggleNewMatterRow();
+        else window.openIntakeModal();
+      } else if (k === "e") {
+        e.preventDefault();
+        window.setMatterEditMode(!state.matterEditMode);
+      } else if (k === "v") {
+        e.preventDefault();
+        window.applyColPreset(state.colPresetId === "all" ? "core" : "all");
+      } else if (k === "r") {
+        e.preventDefault();
+        state.matterQuery = "";
+        state.matterFilter = "all";
+        state.matterSubCat = "all";
+        state.matterLawyer = "all";
+        state.matterColFilters = {};
+        state.matterColSort = null;
+        showToast("사건 필터·정렬을 초기화했습니다.");
+        renderApp();
+      } else if (e.key === "ArrowDown" && !state.matterEditMode && rows.length > 0) {
+        e.preventDefault();
+        state.focusedMatterRowIdx = Math.min(rows.length - 1, state.focusedMatterRowIdx + 1);
+        patchMattersWorkspace();
+      } else if (e.key === "ArrowUp" && !state.matterEditMode && rows.length > 0) {
+        e.preventDefault();
+        state.focusedMatterRowIdx = Math.max(0, state.focusedMatterRowIdx - 1);
+        patchMattersWorkspace();
+      } else if (
+        e.key === "Enter" &&
+        !state.matterEditMode &&
+        state.focusedMatterRowIdx >= 0 &&
+        rows[state.focusedMatterRowIdx]
+      ) {
+        e.preventDefault();
+        window.openDetailModal("matter", rows[state.focusedMatterRowIdx].id);
+      }
+      return;
+    }
+
+    if (state.activeTab === "clients") {
+      const rows = getFilteredClients();
+      if (k === "n") {
+        e.preventDefault();
+        if (state.clientEditMode) window.toggleNewClientRow();
+        else window.openClientIntakeModal();
+      } else if (k === "e") {
+        e.preventDefault();
+        window.setClientEditMode(!state.clientEditMode);
+      } else if (k === "p") {
+        e.preventDefault();
+        window.toggleRevealAllPii();
+      } else if (k === "r") {
+        e.preventDefault();
+        state.clientQuery = "";
+        state.clientColFilters = {};
+        state.clientColSort = null;
+        showToast("고객 필터·정렬을 초기화했습니다.");
+        renderApp();
+      } else if (e.key === "ArrowDown" && !state.clientEditMode && rows.length > 0) {
+        e.preventDefault();
+        state.focusedClientRowIdx = Math.min(rows.length - 1, state.focusedClientRowIdx + 1);
+        renderApp();
+      } else if (e.key === "ArrowUp" && !state.clientEditMode && rows.length > 0) {
+        e.preventDefault();
+        state.focusedClientRowIdx = Math.max(0, state.focusedClientRowIdx - 1);
+        renderApp();
+      } else if (
+        e.key === "Enter" &&
+        !state.clientEditMode &&
+        state.focusedClientRowIdx >= 0 &&
+        rows[state.focusedClientRowIdx]
+      ) {
+        e.preventDefault();
+        window.openDetailModal("client", rows[state.focusedClientRowIdx].id);
+      }
+      return;
+    }
+
+    if (state.activeTab === "security") {
+      if (k === "s") {
+        e.preventDefault();
+        window.switchPersona(getActivePersona().role === "owner" ? "u3" : "u1");
+      } else if (k === "r") {
+        e.preventDefault();
+        window.clearAllAuditColFilters();
+        showToast("감사 기록 필터·정렬을 초기화했습니다.");
+      }
     }
   });
 
@@ -5115,6 +6063,15 @@ document.addEventListener("DOMContentLoaded", () => {
     ?.addEventListener("click", () => window.closeSecurityIntroModal());
   document.getElementById("security-intro-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "security-intro-modal") window.closeSecurityIntroModal();
+  });
+  document
+    .getElementById("btn-open-shortcuts")
+    ?.addEventListener("click", () => window.openShortcutsModal());
+  document
+    .getElementById("btn-close-shortcuts")
+    ?.addEventListener("click", () => window.closeShortcutsModal());
+  document.getElementById("shortcuts-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "shortcuts-modal") window.closeShortcutsModal();
   });
   document.getElementById("intake-case-no").addEventListener("input", (e) => {
     const parsed = parseCaseNumber(e.target.value);
@@ -5211,7 +6168,11 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     const cType = document.getElementById("ci-type").value;
     const cName = document.getElementById("ci-name").value.trim();
+    const cLawyer = document.getElementById("ci-lawyer")?.value.trim() || "이소속 변호사";
+    const cCompany = document.getElementById("ci-company")?.value.trim() || "";
     const cPhone = document.getElementById("ci-phone").value.trim() || "010-0000-0000";
+    const cEmail = document.getElementById("ci-email")?.value.trim() || "";
+    const cAddress = document.getElementById("ci-address")?.value.trim() || "";
     const cId = document.getElementById("ci-id-number").value.trim() || "900101-1000000";
     const cMemo = document.getElementById("ci-memo").value.trim();
     if (!cName) return;
@@ -5219,8 +6180,12 @@ document.addEventListener("DOMContentLoaded", () => {
       id: `c_${Date.now()}`,
       type: cType,
       name: cName,
+      assignedLawyer: cLawyer,
+      companyOrTitle: cCompany,
       phone: cPhone,
       phoneMasked: maskPhone(cPhone),
+      email: cEmail,
+      address: cAddress,
       idNumber: cId,
       idMasked: maskIdNumber(cId),
       memo: cMemo,

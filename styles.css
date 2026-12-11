@@ -265,3 +265,39 @@ body {
     animation: none !important;
   }
 }
+
+/* Search Match Highlight */
+mark.lv-search-mark {
+  background: rgba(251, 191, 36, 0.28);
+  color: #fde68a;
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+/* Drag-and-Drop Column Reorder Visual States */
+th.col-th-dragging {
+  opacity: 0.45;
+}
+
+th.col-th-drop-target {
+  box-shadow: inset 3px 0 0 #34d399;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+/* Keyboard Shortcut Badge */
+.lv-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  padding: 0 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
