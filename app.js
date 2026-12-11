@@ -14,7 +14,23 @@ const LV_ICONS = {
   alertTriangle: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
   messageSquare: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
   zap: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  bellRing: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/></svg>`,
+  check: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
 };
+
+function renderAckNewButtonHtml(kind, matterId, itemId, opts = {}) {
+  const key = `${kind}:${itemId}`;
+  const phase = (typeof state !== "undefined" && state.ackAnimating && state.ackAnimating[key]) || "new";
+  const checkedCls = phase === "checked" || phase === "exiting" ? " is-checked" : "";
+  const exitingCls = phase === "exiting" ? " is-exiting" : "";
+  const aria = kind === "delivery" ? "전자송달 확인" : "기일 확인";
+  const tip = kind === "delivery" ? "클릭하여 전자송달 확인" : "클릭하여 기일 확인";
+  const content =
+    phase === "new"
+      ? `${LV_ICONS.bellRing}<span>New</span>${opts.showShortcutA ? '<kbd class="lv-kbd">A</kbd>' : ""}`
+      : `${LV_ICONS.check}<span>Checked</span>`;
+  return `<button type="button" data-ack-btn="${escapeHtml(key)}"${opts.showShortcutA ? ' data-ack-shortcut-a="1"' : ""}${phase !== "new" ? " disabled" : ""} onclick="triggerAckNewButton(event, '${escapeHtml(kind)}', '${escapeHtml(matterId)}', '${escapeHtml(itemId)}')" aria-label="${aria}" title="${tip}" class="lv-ack-btn${checkedCls}${exitingCls}">${content}</button>`;
+}
 
 let _preserveScrollDepth = 0;
 function preserveScrollPositions(fn) {
@@ -544,9 +560,7 @@ function renderUnreadDeliveriesWidgetHtml(query = "") {
                     ${highlightMatchHtml(d.caseNo, query)} · ${highlightMatchHtml(d.matterTitle, query)} · 등재 ${formatKst(d.sentAt)}
                   </p>
                 </div>
-                <button type="button" onclick="ackDemoDelivery('${d.matterId}', '${d.id}')" class="h-8 shrink-0 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-500">
-                  송달을 확인합니다
-                </button>
+                ${renderAckNewButtonHtml("delivery", d.matterId, d.id)}
               </div>
             `;
           })
@@ -701,7 +715,7 @@ function renderMatterCourtWidgetsHtml(m, courtTabOverride = null) {
                     <span class="tabular-nums text-[11px] text-slate-400">${formatKst(d.sentAt)}</span>
                     ${
                       d.isUnread
-                        ? `<button type="button" onclick="ackDemoDelivery('${m.id}', '${d.id}')" class="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500">송달을 확인합니다</button>`
+                        ? renderAckNewButtonHtml("delivery", m.id, d.id)
                         : ""
                     }
                   </div>
@@ -1339,6 +1353,7 @@ const state = {
   focusedClientRowIdx: -1,
   searchHits: [],
   searchActiveIdx: -1,
+  ackAnimating: {},
   courtSync: {
     provider: "mock", // mock | codef | hyphen
     lastSyncAt: "2026-12-11T08:30:00+09:00",
@@ -2530,9 +2545,7 @@ function renderDashboardBodyHtml() {
                                 ${highlightMatchHtml(d.matterTitle, dq)} · 등재 ${formatKst(d.sentAt)}
                               </p>
                             </div>
-                            <button type="button" onclick="event.stopPropagation(); ackDemoDelivery('${d.matterId}', '${d.id}')" class="h-8 shrink-0 rounded-lg bg-rose-600 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-500">
-                              송달을 확인합니다
-                            </button>
+                            ${renderAckNewButtonHtml("delivery", d.matterId, d.id)}
                           </div>
                         `;
                       })
@@ -2672,7 +2685,7 @@ function renderDashboardBodyHtml() {
                             <span class="truncate">${highlightMatchHtml(h.courtName, dq)} ${highlightMatchHtml(h.courtroom, dq)} · ${highlightMatchHtml(h.matterTitle, dq)}${h.note ? ` · ${escapeHtml(h.note)}` : ""}</span>
                             ${
                               isUnacked
-                                ? `<button type="button" onclick="event.stopPropagation(); ackDemoHearing('${h.matterId}', '${h.id}')" class="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-500"><span>기일을 확인합니다</span>${isFirstUnacked ? '<kbd class="lv-kbd">A</kbd>' : ""}</button>`
+                                ? renderAckNewButtonHtml("hearing", h.matterId, h.id, { showShortcutA: isFirstUnacked })
                                 : ""
                             }
                           </div>
@@ -3620,7 +3633,7 @@ function renderMatterDetail() {
                   </div>
                   ${
                     h.changeState !== "confirmed"
-                      ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500">기일을 확인합니다</button>`
+                      ? renderAckNewButtonHtml("hearing", m.id, h.id)
                       : `<span class="text-xs text-emerald-400">✓ 담당자 확인됨</span>`
                   }
                 </div>
@@ -6377,7 +6390,7 @@ function getLayerCardHtml(entry, idx, total) {
                       <p class="mt-0.5 tabular-nums text-slate-400">${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtroom || "장소 미정")}</p>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      ${h.changeState !== "confirmed" ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="h-8 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-medium text-white hover:bg-emerald-500">기일을 확인합니다</button>` : ""}
+                      ${h.changeState !== "confirmed" ? renderAckNewButtonHtml("hearing", m.id, h.id) : ""}
                       <button type="button" onclick="deleteModalHearing('${m.id}', '${h.id}', '${sid}')" class="h-8 rounded-lg border border-rose-500/30 px-2 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>
                     </div>
                   </div>`
@@ -7134,6 +7147,38 @@ window.saveExternalMatterFromModal = function (e, stackId) {
   appendAudit("MATTER_CREATE", `${caseNo} (관련사건 등록)`);
   showToast(`✓ ${caseNo} 사건이 등록되었습니다.`);
   if (state.activeTab === "matters") patchMattersWorkspace();
+};
+
+window.triggerAckNewButton = function (e, kind, matterId, itemId) {
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const key = `${kind}:${itemId}`;
+  state.ackAnimating = state.ackAnimating || {};
+  if (state.ackAnimating[key]) return;
+  state.ackAnimating[key] = "checked";
+
+  const escapedKey = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(key) : key.replace(/"/g, '\\"');
+  const findButtons = () => document.querySelectorAll(`[data-ack-btn="${escapedKey}"]`);
+
+  findButtons().forEach((btn) => {
+    btn.classList.add("is-checked");
+    btn.setAttribute("disabled", "true");
+    btn.innerHTML = `${LV_ICONS.check}<span>Checked</span>`;
+  });
+
+  setTimeout(() => {
+    if (!state.ackAnimating) state.ackAnimating = {};
+    state.ackAnimating[key] = "exiting";
+    findButtons().forEach((btn) => btn.classList.add("is-exiting"));
+  }, 540);
+
+  setTimeout(() => {
+    if (state.ackAnimating) delete state.ackAnimating[key];
+    if (kind === "delivery") {
+      window.ackDemoDelivery(matterId, itemId);
+    } else {
+      window.ackDemoHearing(matterId, itemId);
+    }
+  }, 800);
 };
 
 window.ackDemoHearing = function (matterId, hearingId) {
@@ -9172,7 +9217,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const firstUnacked = getAllHearings().find((h) => h.changeState !== "confirmed");
         if (firstUnacked) {
           e.preventDefault();
-          window.ackDemoHearing(firstUnacked.matterId, firstUnacked.id);
+          window.triggerAckNewButton(null, "hearing", firstUnacked.matterId, firstUnacked.id);
         }
       }
       return;

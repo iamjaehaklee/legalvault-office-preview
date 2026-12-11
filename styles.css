@@ -1568,3 +1568,97 @@ html.lv-light .lv-dropdown-option.is-active {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
+
+/* Unified Animated Ack ("New" -> "Checked" -> Disappear) Button */
+@keyframes lvAckPop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.lv-ack-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid #f43f5e;
+  background-color: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(225, 29, 72, 0.35);
+  cursor: pointer;
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+.lv-ack-btn:hover:not(.is-checked):not(.is-exiting) {
+  background-color: #be123c;
+  border-color: #fb7185;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(225, 29, 72, 0.45);
+  transform: translateY(-0.5px);
+}
+
+.lv-ack-btn:active:not(.is-checked):not(.is-exiting) {
+  transform: scale(0.96);
+}
+
+.lv-ack-btn.is-checked {
+  background-color: #059669 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(5, 150, 105, 0.42) !important;
+  pointer-events: none;
+  animation: lvAckPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lv-ack-btn.is-exiting {
+  opacity: 0 !important;
+  transform: scale(0.82) translateY(-2px) !important;
+  pointer-events: none;
+}
+
+.lv-ack-btn .lv-kbd {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  color: #ffffff !important;
+}
+
+html.lv-light .lv-ack-btn {
+  background-color: #e11d48 !important;
+  border-color: #f43f5e !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(225, 29, 72, 0.28) !important;
+}
+
+html.lv-light .lv-ack-btn:hover:not(.is-checked):not(.is-exiting) {
+  background-color: #be123c !important;
+  border-color: #fb7185 !important;
+  color: #ffffff !important;
+}
+
+html.lv-light .lv-ack-btn.is-checked {
+  background-color: #059669 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(5, 150, 105, 0.36) !important;
+}
+
+html.lv-light .lv-ack-btn .lv-kbd {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+}
