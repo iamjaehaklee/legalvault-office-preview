@@ -2162,6 +2162,18 @@ function getVisibleMatters() {
 
 function buildSearchFields(m) {
   const partyText = m.parties.map((p) => `${p.name} ${p.position || ""}`).join(" ");
+  const hearingFields = (m.hearings || []).flatMap((h) => [
+    h.hearingType,
+    h.courtroom,
+    h.scheduledAt ? String(h.scheduledAt).slice(0, 10) : "",
+  ]);
+  const stageFields = (m.stageHistories || []).flatMap((sh) => [
+    sh.prevCaseNo,
+    sh.prevCourtName,
+    sh.prevCourtDepartment,
+    sh.transitionType,
+    sh.memo,
+  ]);
   return [
     m.caseNo,
     m.title,
@@ -2169,6 +2181,7 @@ function buildSearchFields(m) {
     m.courtDepartment,
     m.clientPosition,
     m.subCategory,
+    m.isElectronic ? "전자소송" : "종이소송",
     m.retainingLawyer,
     m.handlingLawyer,
     m.assistantStaff,
@@ -2181,7 +2194,72 @@ function buildSearchFields(m) {
     m.spare2,
     m.memo,
     partyText,
+    ...hearingFields,
+    ...stageFields,
   ].filter(Boolean);
+}
+
+function findHiddenMatterMatchHint(m, rawQuery) {
+  const q = String(rawQuery || "").trim();
+  if (!q) return null;
+  const vis = state.visibleCols || CORE_COL_PRESET;
+
+  const clientP = m.parties.find((p) => p.role === "의뢰인");
+  const oppText = m.parties.filter((p) => p.role === "상대방").map((p) => p.name).join(" ");
+  const nextH = m.hearings[0];
+  const visibleMap = {
+    caseNo: [m.caseNo, m.title],
+    client: [clientP?.name, clientP?.position || m.clientPosition],
+    opponent: [oppText],
+    court: [m.courtName, m.courtDepartment],
+    hearing: nextH ? [nextH.hearingType, String(nextH.scheduledAt || "").slice(0, 10)] : [],
+    category: [m.subCategory, m.isElectronic ? "전자소송" : "종이소송"],
+    lawyers: [m.retainingLawyer, m.handlingLawyer],
+    managementNo: [m.managementNo],
+    retainedOn: [m.retainedOn],
+    assistantStaff: [m.assistantStaff],
+    assignedDepartment: [m.assignedDepartment],
+    relatedCaseNo: [m.relatedCaseNo],
+    resultNote: [m.resultNote],
+    registeredAt: [m.registeredAt, m.registeredByName],
+    spare1: [m.spare1, m.spare2],
+  };
+
+  for (const [colKey, vals] of Object.entries(visibleMap)) {
+    if (vis[colKey] && matchesAnyField(vals, q)) {
+      return null;
+    }
+  }
+
+  const hiddenCandidates = [
+    { col: "resultNote", label: "특이[결과]", text: m.resultNote },
+    { col: "relatedCaseNo", label: "관련사건", text: m.relatedCaseNo },
+    { col: "memo", label: "메모", text: m.memo },
+    { col: "spare1", label: "예비1/2", text: [m.spare1, m.spare2].filter(Boolean).join(" / ") },
+    { col: "assistantStaff", label: "보조", text: m.assistantStaff },
+    { col: "assignedDepartment", label: "담당부서", text: m.assignedDepartment },
+    { col: "managementNo", label: "관리번호", text: m.managementNo },
+  ];
+  for (const item of hiddenCandidates) {
+    if (item.col !== "memo" && vis[item.col]) continue;
+    if (item.text && matchKoreanQuery(item.text, q)) {
+      return { label: item.label, text: item.text };
+    }
+  }
+  const pastStage = (m.stageHistories || []).find((sh) =>
+    matchesAnyField([sh.prevCaseNo, sh.prevCourtName, sh.prevCourtDepartment, sh.transitionType, sh.memo], q)
+  );
+  if (pastStage) {
+    const txt = [pastStage.prevCaseNo, pastStage.prevCourtName, pastStage.memo].filter(Boolean).join(" · ");
+    return { label: "이전 이력", text: txt };
+  }
+  const extraH = (m.hearings || []).slice(1).find((h) =>
+    matchesAnyField([h.hearingType, h.courtroom, String(h.scheduledAt || "").slice(0, 10)], q)
+  );
+  if (extraH) {
+    return { label: "예정 기일", text: `${extraH.hearingType} (${String(extraH.scheduledAt || "").slice(0, 10)})` };
+  }
+  return null;
 }
 
 function buildSearchIndex(m) {
@@ -2337,8 +2415,9 @@ function getFilteredAuditLogs() {
 function getFilteredMatters() {
   const visible = getVisibleMatters();
   const q = state.matterQuery.trim();
-  const now = Date.now();
-  const weekLimit = now + 7 * 24 * 60 * 60 * 1000;
+  const kstOffsetMs = 9 * 60 * 60 * 1000;
+  const kstDay = Math.floor((Date.now() + kstOffsetMs) / 86400000) * 86400000 - kstOffsetMs;
+  const weekLimit = kstDay + 7 * 24 * 60 * 60 * 1000;
   const activeColFilterKeys = Object.entries(state.matterColFilters)
     .filter(([, vals]) => Array.isArray(vals))
     .map(([k]) => k);
@@ -2349,7 +2428,10 @@ function getFilteredMatters() {
     if (state.matterFilter === "paper" && m.isElectronic) return false;
     if (state.matterFilter === "unacked" && !m.hearings.some((h) => h.changeState !== "confirmed")) return false;
     if (state.matterFilter === "this_week") {
-      if (!m.hearings.some((h) => Date.parse(h.scheduledAt) >= now && Date.parse(h.scheduledAt) <= weekLimit)) {
+      if (!m.hearings.some((h) => {
+        const t = Date.parse(h.scheduledAt);
+        return Number.isFinite(t) && t >= kstDay && t <= weekLimit;
+      })) {
         return false;
       }
     }
@@ -3357,6 +3439,7 @@ function renderMatterCellHtml(m, colKey, edit) {
   switch (colKey) {
     case "caseNo": {
       const bellSvg = `<svg class="h-2.5 w-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+      const hiddenHint = !edit ? findHiddenMatterMatchHint(m, q) : null;
       return `<td class="px-3 py-2">${
         edit
           ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
@@ -3364,6 +3447,7 @@ function renderMatterCellHtml(m, colKey, edit) {
               ${renderCaseNoTriggerHtml(m.id, m.caseNo, highlightMatchHtml(m.caseNo, q), "text-xs")}
               ${unacked > 0 ? `<span class="lv-attn-badge ml-1 inline-flex items-center gap-0.5 rounded-full px-1 text-[9px] font-bold leading-none tabular-nums align-middle" title="확인 필요한 신규·변경 기일 ${unacked}건">${bellSvg}${unacked}</span>` : ""}
               <p class="truncate text-slate-200">${highlightMatchHtml(m.title, q)}</p>
+              ${hiddenHint ? `<p class="mt-0.5 truncate text-[10px] text-slate-400">${escapeHtml(hiddenHint.label)}: ${highlightMatchHtml(hiddenHint.text, q)}</p>` : ""}
             </div>`
       }</td>`;
     }
@@ -6114,6 +6198,7 @@ function renderColFilterPopover() {
       id="col-filter-search-input"
       value="${escapeHtml(search || "")}"
       oninput="updateColFilterSearch(this.value)"
+      onkeydown="if(!isImeComposingEvent(event)&&event.key==='Enter'){event.preventDefault();applyColFilterDraft('${tableKind}','${colKey}');}"
       placeholder="항목 검색 (초성 지원)..."
       class="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-500"
     />
@@ -6165,14 +6250,25 @@ window.updateColFilterSearch = function (val) {
 
 window.selectAllColFilterOpts = function (all) {
   if (!state.openColFilter) return;
-  const { options } = getColOptionsAndMeta(
-    state.openColFilter.tableKind,
-    state.openColFilter.colKey
-  );
-  state.openColFilter.draftSet = all
-    ? new Set(options.map((o) => o.value))
-    : new Set();
-  renderColFilterPopover();
+  const { tableKind, colKey, search } = state.openColFilter;
+  const { options } = getColOptionsAndMeta(tableKind, colKey);
+  const q = String(search || "").trim();
+  const visibleOpts = q ? options.filter((o) => matchKoreanQuery(o.value, q)) : options;
+
+  if (q) {
+    if (all) {
+      state.openColFilter.draftSet = new Set(visibleOpts.map((o) => o.value));
+    } else {
+      visibleOpts.forEach((o) => state.openColFilter.draftSet.delete(o.value));
+    }
+  } else {
+    state.openColFilter.draftSet = all
+      ? new Set(options.map((o) => o.value))
+      : new Set();
+  }
+  const listEl = document.getElementById("col-filter-options-list");
+  if (listEl) listEl.innerHTML = renderColFilterOptionsHtml();
+  else renderColFilterPopover();
 };
 
 window.toggleColFilterOpt = function (val, checked) {
@@ -6200,8 +6296,15 @@ window.applyColSort = function (tableKind, colKey, dir) {
 window.applyColFilterDraft = function (tableKind, colKey) {
   if (!state.openColFilter) return;
   const { options } = getColOptionsAndMeta(tableKind, colKey);
-  const selected = [...state.openColFilter.draftSet];
-  const val = selected.length === options.length ? undefined : selected;
+  const q = String(state.openColFilter.search || "").trim();
+  let selected = [...state.openColFilter.draftSet];
+  if (q) {
+    const visibleSet = new Set(
+      options.filter((o) => matchKoreanQuery(o.value, q)).map((o) => o.value)
+    );
+    selected = selected.filter((v) => visibleSet.has(v));
+  }
+  const val = !q && selected.length === options.length ? undefined : selected;
   if (tableKind === "matters") {
     state.matterColFilters[colKey] = val;
     closeColFilterPopover();
