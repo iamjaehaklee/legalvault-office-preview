@@ -1773,6 +1773,8 @@ function renderClients() {
   const rows = getFilteredClients();
   const edit = state.clientEditMode;
   const activeColFilterCount = Object.values(state.clientColFilters).filter(Array.isArray).length;
+  const allVisibleRevealed =
+    rows.length > 0 && rows.every((c) => Boolean(state.revealedClients[c.id]));
 
   return `
     <div class="space-y-4">
@@ -1787,6 +1789,19 @@ function renderClients() {
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="btn-toggle-all-pii"
+            onclick="toggleRevealAllPii()"
+            ${rows.length === 0 ? "disabled" : ""}
+            class="rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-40 ${
+              allVisibleRevealed
+                ? "border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+            }"
+          >
+            ${allVisibleRevealed ? "🙈 전체 PII 가리기" : `👁 전체 PII 복호화 (${rows.length}명)`}
+          </button>
           <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
             <button type="button" onclick="setClientEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!edit ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
               👁 보기 모드
@@ -3259,6 +3274,28 @@ window.toggleRevealPii = function (clientId) {
     showToast(`${c?.name || "고객"} 개인정보 열람 — 감사로그에 기록되었습니다.`);
   }
   if (state.detailModal?.kind === "client" && state.detailModal.id === clientId) {
+    renderDetailModal();
+  }
+  renderApp();
+};
+
+window.toggleRevealAllPii = function () {
+  const rows = getFilteredClients();
+  if (rows.length === 0) return;
+  const allRevealed = rows.every((c) => Boolean(state.revealedClients[c.id]));
+  if (allRevealed) {
+    for (const c of rows) {
+      delete state.revealedClients[c.id];
+    }
+    showToast("목록 전체 PII를 다시 마스킹했습니다.");
+  } else {
+    for (const c of rows) {
+      state.revealedClients[c.id] = true;
+    }
+    appendAudit("CLIENT_PII_REVEAL_BULK", `목록 전체 ${rows.length}명 원문 열람`);
+    showToast(`목록 전체 ${rows.length}명 PII 복호화됨 — 감사로그 기록`);
+  }
+  if (state.detailModal?.kind === "client") {
     renderDetailModal();
   }
   renderApp();
