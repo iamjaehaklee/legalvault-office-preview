@@ -86,6 +86,444 @@ function formatKst(iso) {
   });
 }
 
+function formatRelTimePreview(iso) {
+  if (!iso) return "미동기화";
+  const diffMs = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(diffMs) || diffMs < 0) return "방금 전";
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "방금 전";
+  if (mins < 60) return `${mins}분 전`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}시간 전`;
+  return `${Math.floor(hrs / 24)}일 전`;
+}
+
+function formatSyncKstPreview(iso) {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+function formatKrwPreview(n) {
+  if (!n) return "-";
+  return `${Number(n).toLocaleString("ko-KR")}원`;
+}
+
+function formatDeemedCountdownPreview(deemedIso) {
+  if (!deemedIso) return { label: "송달간주 추적중", cls: "border-amber-500/40 bg-amber-500/15 text-amber-200" };
+  const diffDays = Math.ceil((Date.parse(deemedIso) - Date.now()) / (24 * 60 * 60 * 1000));
+  if (diffDays <= 0) return { label: "간주 도래", cls: "border-rose-500/50 bg-rose-500/20 text-rose-200" };
+  if (diffDays <= 2) return { label: `간주 D-${diffDays}`, cls: "border-rose-500/50 bg-rose-500/20 text-rose-200" };
+  return { label: `간주 D-${diffDays}`, cls: "border-amber-500/40 bg-amber-500/15 text-amber-200" };
+}
+
+function getAllUnreadDeliveries() {
+  const list = [];
+  for (const m of getVisibleMatters()) {
+    for (const d of m.deliveries || []) {
+      if (d.isUnread) {
+        list.push({ matterId: m.id, caseNo: m.caseNo, matterTitle: m.title, ...d });
+      }
+    }
+  }
+  return list.sort((a, b) => Date.parse(a.deemedAt || a.sentAt) - Date.parse(b.deemedAt || b.sentAt));
+}
+
+function getRecentCourtActivity() {
+  const list = [];
+  for (const m of getVisibleMatters()) {
+    for (const h of m.hearings || []) {
+      if (h.changeState !== "confirmed") {
+        list.push({
+          id: `h-${h.id}`,
+          matterId: m.id,
+          caseNo: m.caseNo,
+          matterTitle: m.title,
+          kind: "hearing",
+          badge: h.changeState === "updated" ? "기일 변경" : "신규 기일",
+          title: `${h.hearingType}${h.courtroom ? ` · ${h.courtroom}` : ""}`,
+          detail: m.courtName || "",
+          dateStr: h.scheduledAt,
+        });
+      }
+    }
+    for (const p of m.progressEvents || []) {
+      list.push({
+        id: `p-${m.id}-${p.id}`,
+        matterId: m.id,
+        caseNo: m.caseNo,
+        matterTitle: m.title,
+        kind: p.cat === "brief" ? "brief" : p.cat === "service" ? "service" : "order",
+        badge: p.cat === "brief" ? "서면제출" : p.cat === "order" ? "명령·보정" : p.cat === "service" ? "송달" : "진행",
+        title: p.content,
+        detail: [p.actor, p.result].filter(Boolean).join(" · "),
+        dateStr: `${p.date}T09:00:00+09:00`,
+      });
+    }
+    for (const d of m.deliveries || []) {
+      list.push({
+        id: `d-${m.id}-${d.id}`,
+        matterId: m.id,
+        caseNo: m.caseNo,
+        matterTitle: m.title,
+        kind: "service",
+        badge: d.isUnread ? "미열람 송달" : "송달내역",
+        title: d.docName,
+        detail: `${d.status} · ${d.recipient || ""}`,
+        dateStr: d.sentAt,
+      });
+    }
+  }
+  return list.sort((a, b) => Date.parse(b.dateStr) - Date.parse(a.dateStr));
+}
+
+function renderCourtSyncControlWidgetHtml(compact = false) {
+  const cs = state.courtSync;
+  const visible = getVisibleMatters();
+  const syncedCount = visible.filter((m) => Boolean(m.lastCourtSyncedAt)).length;
+  const unreadCount = getAllUnreadDeliveries().length;
+  const selCount = Object.values(cs.selectedMatterIds || {}).filter(Boolean).length;
+  const providerMetaMap = {
+    mock: { label: "Mock 시뮬레이터 (7대 영역)", cls: "border-sky-500/40 bg-sky-500/15 text-sky-200" },
+    codef: { label: "CODEF 실연동 규격", cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200" },
+    hyphen: { label: "하이픈(Hyphen) 규격", cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200" },
+  };
+  const pMeta = providerMetaMap[cs.provider] || providerMetaMap.mock;
+
+  return `
+    <section id="court-sync-control-widget" class="rounded-2xl border border-slate-800 bg-slate-900/75 ${compact ? "p-3.5" : "p-4"}">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-sm text-emerald-300">
+            ⚖
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-xs sm:text-sm font-semibold text-white">법원 API 동기화 제어</h2>
+              <span class="rounded border px-2 py-0.5 text-[10px] font-semibold ${pMeta.cls}">${escapeHtml(pMeta.label)}</span>
+              ${
+                unreadCount > 0
+                  ? `<span class="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-rose-200">미열람 송달 ${unreadCount}건</span>`
+                  : ""
+              }
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+              <span class="tabular-nums">
+                🕒 최근 동기화: <strong id="court-last-sync-rel" class="text-emerald-300">${escapeHtml(formatRelTimePreview(cs.lastSyncAt))}</strong>
+                <span class="text-slate-500">(${escapeHtml(formatSyncKstPreview(cs.lastSyncAt))})</span>
+              </span>
+              <span class="tabular-nums">연동 사건 ${syncedCount}/${visible.length}건</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[10px]">
+            ${[
+              { k: "mock", l: "Mock" },
+              { k: "codef", l: "CODEF" },
+              { k: "hyphen", l: "Hyphen" },
+            ]
+              .map(
+                (opt) => `<button type="button" onclick="setCourtProviderMode('${opt.k}')" class="rounded px-2 py-1 font-medium transition ${
+                  cs.provider === opt.k ? "bg-slate-800 text-emerald-300" : "text-slate-400 hover:text-white"
+                }">${opt.l}</button>`
+              )
+              .join("")}
+          </div>
+          <button type="button" onclick="toggleCourtSyncHistory()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white">
+            이력 (${cs.history.length})
+          </button>
+          <button type="button" id="btn-court-sync-all" onclick="runCourtSyncAll()" ${cs.isSyncing ? "disabled" : ""} class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60">
+            <span class="${cs.isSyncing ? "animate-spin inline-block" : ""}">↻</span>
+            <span>${cs.isSyncing ? "동기화 중..." : selCount > 0 ? `선택 ${selCount}건 동기화` : "지금 전체 동기화"}</span>
+            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">S</kbd>
+          </button>
+        </div>
+      </div>
+
+      ${
+        cs.isSyncing
+          ? `<div class="mt-3 space-y-1">
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div class="h-full rounded-full bg-emerald-400 transition-all duration-200" style="width:${cs.syncProgress}%"></div>
+              </div>
+              <p class="text-[11px] text-emerald-300">접근 권한(RLS) 범위 사건의 7대 법원 영역(기일·진행·송달·소가·대리인·심급·관련사건)을 동기화 중... (${cs.syncProgress}%)</p>
+            </div>`
+          : ""
+      }
+
+      ${
+        cs.showHistory
+          ? `<div class="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-slate-200">최근 법원 API 동기화 이력</span>
+                <span class="text-[10px] text-slate-500">자동 + 수동 실행 로그</span>
+              </div>
+              <div class="custom-scroll max-h-36 space-y-1.5 overflow-y-auto">
+                ${cs.history
+                  .map(
+                    (h) => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/70 px-2.5 py-1.5 text-[11px]">
+                    <div class="flex items-center gap-2">
+                      <span class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">${escapeHtml(h.status)}</span>
+                      <span class="font-medium text-slate-200">${escapeHtml(h.provider)}</span>
+                      <span class="text-slate-400">${escapeHtml(h.summary)}</span>
+                    </div>
+                    <span class="tabular-nums text-[10px] text-slate-500">${escapeHtml(h.time)}</span>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : ""
+      }
+    </section>
+  `;
+}
+
+function renderUnreadDeliveriesWidgetHtml(query = "") {
+  const deliveries = getAllUnreadDeliveries().filter((d) =>
+    matchesAnyField([d.caseNo, d.matterTitle, d.docName, d.recipient], query)
+  );
+  if (deliveries.length === 0) return "";
+  return `
+    <section class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-rose-200">
+          ✉ 미열람 전자송달 · 송달간주(7일) 카운트다운 (${deliveries.length}건)
+        </h2>
+        <span class="text-[11px] text-rose-200/75">등재 후 7일 경과 시 자동 송달간주(상소·보정 불변기간 기산)</span>
+      </div>
+      <div class="space-y-2">
+        ${deliveries
+          .map((d) => {
+            const cd = formatDeemedCountdownPreview(d.deemedAt);
+            return `
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/25 bg-slate-950/80 px-4 py-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    ${d.isPeremptory ? '<span class="rounded border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">불변기간 주의</span>' : ""}
+                    <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${cd.cls}">${cd.label}</span>
+                    <button type="button" onclick="openDetailModal('matter', '${d.matterId}')" class="text-left text-sm font-semibold text-white hover:underline">
+                      ${highlightMatchHtml(d.docName, query)}
+                    </button>
+                  </div>
+                  <p class="mt-0.5 text-xs tabular-nums text-slate-400">
+                    ${highlightMatchHtml(d.caseNo, query)} · ${highlightMatchHtml(d.matterTitle, query)} · 등재 ${formatKst(d.sentAt)}
+                  </p>
+                </div>
+                <button type="button" onclick="ackDemoDelivery('${d.matterId}', '${d.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500">
+                  ✓ 열람 확인(Ack)
+                </button>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderCourtActivityFeedWidgetHtml(query = "") {
+  const filter = state.courtSync.activityFilter || "all";
+  const all = getRecentCourtActivity().filter((a) => {
+    if (filter !== "all" && a.kind !== filter) return false;
+    return matchesAnyField([a.caseNo, a.matterTitle, a.title, a.detail, a.badge], query);
+  });
+  const chips = [
+    { k: "all", l: "전체" },
+    { k: "hearing", l: "기일변동" },
+    { k: "brief", l: "서면제출" },
+    { k: "order", l: "명령·보정" },
+    { k: "service", l: "송달내역" },
+  ];
+  return `
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-white">최근 법원 변동 피드 (7대 API 영역)</h2>
+        <div class="flex flex-wrap gap-1">
+          ${chips
+            .map(
+              (c) => `<button type="button" onclick="setCourtActivityFilter('${c.k}')" class="rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
+                filter === c.k
+                  ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
+                  : "border-slate-700 bg-slate-950 text-slate-400 hover:text-white"
+              }">${c.l}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+      <div class="custom-scroll max-h-60 space-y-2 overflow-y-auto">
+        ${
+          all.length === 0
+            ? '<p class="py-6 text-center text-xs text-slate-500">조건에 맞는 법원 변동 내역이 없습니다.</p>'
+            : all
+                .slice(0, 12)
+                .map(
+                  (item) => `
+              <button type="button" onclick="openDetailModal('matter', '${item.matterId}')" class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3.5 py-2.5 text-left hover:border-slate-600">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      item.kind === "service"
+                        ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                        : item.kind === "order"
+                        ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                        : "border-sky-500/40 bg-sky-500/15 text-sky-200"
+                    }">${escapeHtml(item.badge)}</span>
+                    <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(item.caseNo, query)}</span>
+                    <span class="truncate text-xs text-white">${highlightMatchHtml(item.title, query)}</span>
+                  </div>
+                  ${
+                    item.detail
+                      ? `<p class="mt-0.5 truncate text-[11px] text-slate-400">${highlightMatchHtml(item.detail, query)}</p>`
+                      : ""
+                  }
+                </div>
+                <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${escapeHtml(String(item.dateStr).slice(0, 10))}</span>
+              </button>
+            `
+                )
+                .join("")
+        }
+      </div>
+    </section>
+  `;
+}
+
+function renderMatterCourtWidgetsHtml(m) {
+  const b = m.courtBasic || {};
+  const reps = b.representatives || [];
+  const progress = m.progressEvents || [];
+  const deliveries = m.deliveries || [];
+  const related = m.relatedCases || [];
+  const tab = state.courtSync.modalCourtTab || "snapshot";
+
+  return `
+    <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${[
+            { k: "snapshot", l: "법원 기본·소가·대리인" },
+            { k: "timeline", l: `진행·제출서류·송달 (${progress.length + deliveries.length})` },
+            { k: "related", l: `심급·관련사건 (${related.length})` },
+          ]
+            .map(
+              (t) => `<button type="button" onclick="setModalCourtTab('${t.k}')" class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                tab === t.k
+                  ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
+              }">${t.l}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-400 tabular-nums">
+            최근 동기화: <strong class="text-emerald-300">${escapeHtml(formatRelTimePreview(m.lastCourtSyncedAt))}</strong>
+          </span>
+          <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25">
+            ↻ 이 사건 동기화
+          </button>
+        </div>
+      </div>
+
+      ${
+        tab === "snapshot"
+          ? `<div class="grid gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                <p class="text-[10px] text-slate-500">재판부 · 담당계</p>
+                <p class="mt-0.5 font-medium text-white">${escapeHtml(m.courtDepartment || "-")} ${b.chargeDivision ? `· ${escapeHtml(b.chargeDivision)}` : ""}</p>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                <p class="text-[10px] text-slate-500">접수일 · 종국결과</p>
+                <p class="mt-0.5 font-medium text-white">${escapeHtml(b.receiptDate || "-")} · ${escapeHtml(b.finalResult || "진행중")}</p>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                <p class="text-[10px] text-slate-500">청구금액(소가) · 인지액</p>
+                <p class="mt-0.5 font-medium tabular-nums text-emerald-300">${formatKrwPreview(b.claimAmount)} · 인지 ${formatKrwPreview(b.stampFee)}</p>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                <p class="text-[10px] text-slate-500">선임 소송대리인</p>
+                <p class="mt-0.5 font-medium text-slate-200">${reps.length ? reps.map((r) => `${escapeHtml(r.side)}: ${escapeHtml(r.name)}`).join(" / ") : "-"}</p>
+              </div>
+            </div>`
+          : tab === "timeline"
+          ? `<div class="custom-scroll max-h-52 space-y-2 overflow-y-auto text-xs">
+              ${deliveries
+                .map(
+                  (d) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      d.isUnread ? "border-rose-500/40 bg-rose-500/20 text-rose-200" : "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                    }">${escapeHtml(d.status)}</span>
+                    ${d.isPeremptory ? '<span class="rounded bg-rose-500/25 px-1 py-0.5 text-[10px] text-rose-200">불변기간</span>' : ""}
+                    <span class="font-medium text-white">${escapeHtml(d.docName)}</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="tabular-nums text-[11px] text-slate-400">${formatKst(d.sentAt)}</span>
+                    ${
+                      d.isUnread
+                        ? `<button type="button" onclick="ackDemoDelivery('${m.id}', '${d.id}')" class="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-rose-500">열람 확인</button>`
+                        : ""
+                    }
+                  </div>
+                </div>
+              `
+                )
+                .join("")}
+              ${progress
+                .map(
+                  (p) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(p.cat)}</span>
+                    <span class="text-slate-100">${escapeHtml(p.content)}</span>
+                    ${p.actor ? `<span class="text-[11px] text-slate-400">· ${escapeHtml(p.actor)}</span>` : ""}
+                  </div>
+                  <span class="tabular-nums text-[11px] text-slate-400">${escapeHtml(p.result || "")} · ${escapeHtml(p.date)}</span>
+                </div>
+              `
+                )
+                .join("")}
+              ${progress.length === 0 && deliveries.length === 0 ? '<p class="py-3 text-center text-slate-500">동기화된 진행·송달 내역이 없습니다.</p>' : ""}
+            </div>`
+          : `<div class="flex flex-wrap gap-2 text-xs">
+              ${
+                related.length === 0
+                  ? '<p class="text-slate-500">동기화된 심급·관련사건이 없습니다.</p>'
+                  : related
+                      .map(
+                        (rc) => `
+                    <div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/75 px-3 py-2">
+                      <span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">${escapeHtml(rc.type)}</span>
+                      ${
+                        rc.linkedId
+                          ? `<button type="button" onclick="openDetailModal('matter', '${rc.linkedId}')" class="font-mono font-semibold text-emerald-300 hover:underline">${escapeHtml(rc.caseNo)}</button>`
+                          : `<span class="font-mono text-white">${escapeHtml(rc.caseNo)}</span>`
+                      }
+                      <span class="text-[11px] text-slate-400">${escapeHtml(rc.court)} · ${escapeHtml(rc.result)}</span>
+                    </div>
+                  `
+                      )
+                      .join("")
+              }
+            </div>`
+      }
+    </div>
+  `;
+}
+
 function formatHearingBadge(iso) {
   if (!iso) return null;
   const target = new Date(iso);
@@ -162,6 +600,7 @@ const MATTER_COLUMNS = [
   { key: "opponent", label: "상대방 (D)" },
   { key: "court", label: "계속기관 · 부서 (E/F)" },
   { key: "hearing", label: "기일 · 잔여일 (I/J/K)" },
+  { key: "courtSync", label: "최근 동기화" },
   { key: "category", label: "소분류 · 전자 (N/O)" },
   { key: "lawyers", label: "수임 / 수행 (P/Q)" },
   { key: "managementNo", label: "관리번호 (W)" },
@@ -181,6 +620,7 @@ const CORE_COL_PRESET = {
   opponent: true,
   court: true,
   hearing: true,
+  courtSync: true,
   category: true,
   lawyers: true,
   managementNo: true,
@@ -200,6 +640,7 @@ const ALL_25_COL_PRESET = {
   opponent: true,
   court: true,
   hearing: true,
+  courtSync: true,
   category: true,
   lawyers: true,
   managementNo: true,
@@ -291,11 +732,13 @@ const SHORTCUTS_BY_TAB = {
     { keys: ["Esc"], desc: "모달 · 팝오버 닫기 / 검색 포커스 해제" },
   ],
   dashboard: [
+    { keys: ["S"], desc: "법원 API 전체 동기화 즉시 실행" },
     { keys: ["N"], desc: "빠른 사건 등록 모달 열기" },
     { keys: ["A"], desc: "가장 위 미확인 기일 확인(Ack)" },
     { keys: ["I"], desc: "Local-First E2EE 보안 비교 모달 열기" },
   ],
   matters: [
+    { keys: ["S"], desc: "접근 가능(또는 선택) 사건 법원 동기화" },
     { keys: ["N"], desc: "빠른 사건 등록 (편집모드면 새 행 추가)" },
     { keys: ["E"], desc: "보기 모드 ↔ 편집 모드(엑셀) 전환" },
     { keys: ["V"], desc: "핵심 열 보기 ↔ 전체 열 보기 전환" },
@@ -382,6 +825,25 @@ const state = {
   dashboardQuery: "",
   focusedMatterRowIdx: -1,
   focusedClientRowIdx: -1,
+  courtSync: {
+    provider: "mock", // mock | codef | hyphen
+    lastSyncAt: "2026-12-11T08:30:00+09:00",
+    isSyncing: false,
+    syncProgress: 0,
+    showHistory: false,
+    activityFilter: "all", // all | hearing | brief | order | service
+    modalCourtTab: "snapshot", // snapshot | timeline | related
+    selectedMatterIds: {},
+    history: [
+      {
+        id: "cs1",
+        time: "오늘 08:30:12",
+        provider: "Mock 시뮬레이터",
+        summary: "전체 6건 중 접근 가능 사건 동기화 완료 (기일변경 1, 미열람 송달 2)",
+        status: "성공",
+      },
+    ],
+  },
   dragColState: null,
   colOrders: {
     matters: loadColOrder("matters"),
@@ -516,6 +978,35 @@ const state = {
       syncLogs: [
         { status: "성공", detail: "기일 변경 1건 감지 (제1회 변론기일)", time: "오늘 08:30" },
       ],
+      lastCourtSyncedAt: "2026-12-11T08:30:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "민사제15계",
+        receiptDate: "2026-11-28",
+        finalResult: "진행중",
+        confirmedDate: "",
+        claimAmount: 185000000,
+        plaintiffClaimAmount: 185000000,
+        defendantClaimAmount: 0,
+        stampFee: 832500,
+        representatives: [
+          { side: "원고", name: "이소속 변호사", firm: "법률사무소 정의" },
+          { side: "피고", name: "박상대 변호사", firm: "법무법인 한길" },
+        ],
+      },
+      progressEvents: [
+        { id: "p1", date: "2026-12-09", cat: "order", content: "재판부 석명준비명령 (손해액 산정근거 보완)", actor: "민사합의 제15부", result: "기한 12/23" },
+        { id: "p2", date: "2026-12-04", cat: "brief", content: "피고 준비서면(1차) 및 서증 을제1~3호증 제출", actor: "피고 소송대리인", result: "접수" },
+        { id: "p3", date: "2026-11-28", cat: "filing", content: "소장 접수 및 인지·송달료 납부 완료", actor: "원고 대리인", result: "수리" },
+      ],
+      deliveries: [
+        { id: "d1", docName: "석명준비명령 등본", sentAt: "2026-12-09T14:20:00+09:00", deemedAt: "2026-12-14T23:59:59+09:00", recipient: "원고 대리인", status: "미열람", isUnread: true, isPeremptory: true },
+        { id: "d2", docName: "변론기일변경통지서", sentAt: "2026-12-08T09:10:00+09:00", recipient: "원고·피고 대리인", status: "도달", isUnread: false, isPeremptory: false },
+      ],
+      relatedCases: [
+        { type: "보전처분", court: "서울중앙지방법원", caseNo: "2026카합201", result: "인용 (부동산가압류)", linkedId: "" },
+        { type: "관련 형사", court: "서울동부지방법원", caseNo: "2026고단8821", result: "공판 진행중", linkedId: "m3" },
+      ],
     },
     {
       id: "m2",
@@ -558,6 +1049,32 @@ const state = {
       ],
       syncLogs: [
         { status: "성공", detail: "신규 기일 1건 등록", time: "오늘 08:31" },
+      ],
+      lastCourtSyncedAt: "2026-12-11T08:31:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "민사제3계",
+        receiptDate: "2026-12-01",
+        finalResult: "진행중",
+        claimAmount: 92000000,
+        plaintiffClaimAmount: 92000000,
+        defendantClaimAmount: 0,
+        stampFee: 418000,
+        representatives: [
+          { side: "원고", name: "이소속 변호사", firm: "법률사무소 정의" },
+          { side: "피고", name: "미선임 (본인소송)", firm: "" },
+        ],
+      },
+      progressEvents: [
+        { id: "p21", date: "2026-12-10", cat: "service", content: "소장부본 송달 (피고 본점 폐문부재 → 재송달)", actor: "법원사무관", result: "재송달 진행" },
+        { id: "p22", date: "2026-12-01", cat: "filing", content: "물품·용역대금 소장 접수", actor: "원고 대리인", result: "접수완료" },
+      ],
+      deliveries: [
+        { id: "d21", docName: "주소보정명령 등본", sentAt: "2026-12-10T10:15:00+09:00", deemedAt: "2026-12-16T23:59:59+09:00", recipient: "원고 대리인", status: "미열람", isUnread: true, isPeremptory: true },
+        { id: "d22", docName: "소장부본 송달통지", sentAt: "2026-12-06T16:00:00+09:00", recipient: "(주)넥스트솔루션", status: "폐문부재", isUnread: false, isPeremptory: false },
+      ],
+      relatedCases: [
+        { type: "기성고 감정", court: "수원지방법원", caseNo: "(감정신청 예정)", result: "감정인 지정 대기", linkedId: "" },
       ],
     },
     {
@@ -602,6 +1119,23 @@ const state = {
       syncLogs: [
         { status: "성공", detail: "변경 사항 없음", time: "어제 14:00" },
       ],
+      lastCourtSyncedAt: "2026-12-10T14:00:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "형사제6계",
+        receiptDate: "2026-11-15",
+        finalResult: "공판 진행중",
+        representatives: [{ side: "피고인", name: "김정의 변호사", firm: "법률사무소 정의" }],
+      },
+      progressEvents: [
+        { id: "p31", date: "2026-12-05", cat: "brief", content: "증거목록 의견서 및 증인신청서 제출", actor: "변호인", result: "채택" },
+      ],
+      deliveries: [
+        { id: "d31", docName: "제2회 공판기일 소환장", sentAt: "2026-12-03T11:20:00+09:00", recipient: "변호인", status: "도달", isUnread: false, isPeremptory: false },
+      ],
+      relatedCases: [
+        { type: "구속영장/보석", court: "서울동부지방법원", caseNo: "2026초기411", result: "기각(불구속)", linkedId: "" },
+      ],
     },
     {
       id: "m4",
@@ -643,6 +1177,21 @@ const state = {
         },
       ],
       syncLogs: [],
+      lastCourtSyncedAt: "2026-12-10T14:00:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "가사제2계",
+        receiptDate: "2026-11-20",
+        finalResult: "조정 회부",
+        claimAmount: 420000000,
+        stampFee: 945000,
+        representatives: [{ side: "신청인", name: "최형사 변호사", firm: "법률사무소 정의" }],
+      },
+      progressEvents: [
+        { id: "p41", date: "2026-12-07", cat: "order", content: "금융거래정보 제출명령 회신 도착", actor: "시중은행 4곳", result: "열람가능" },
+      ],
+      deliveries: [],
+      relatedCases: [],
     },
     {
       id: "m5",
@@ -684,6 +1233,28 @@ const state = {
         },
       ],
       syncLogs: [],
+      lastCourtSyncedAt: "2026-12-11T08:32:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "행정제4계",
+        receiptDate: "2026-12-04",
+        finalResult: "집행정지 인용 · 본안 진행중",
+        claimAmount: 310000000,
+        stampFee: 1395000,
+        representatives: [
+          { side: "원고", name: "이소속 변호사", firm: "법률사무소 정의" },
+          { side: "피고", name: "정부법무공단", firm: "공정거래위원회 대리" },
+        ],
+      },
+      progressEvents: [
+        { id: "p51", date: "2026-12-09", cat: "brief", content: "피고 답변서 및 처분경위서 접수", actor: "정부법무공단", result: "접수" },
+      ],
+      deliveries: [
+        { id: "d51", docName: "답변서 부본 (공정위)", sentAt: "2026-12-09T17:10:00+09:00", recipient: "원고 대리인", status: "열람완료", isUnread: false, isPeremptory: false },
+      ],
+      relatedCases: [
+        { type: "신청사건", court: "서울행정법원", caseNo: "2026아1088", result: "집행정지 인용", linkedId: "" },
+      ],
     },
     {
       id: "m6",
@@ -715,6 +1286,21 @@ const state = {
       ],
       hearings: [],
       syncLogs: [],
+      lastCourtSyncedAt: "2026-12-09T18:00:00+09:00",
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: "형사3부",
+        receiptDate: "2026-10-10",
+        finalResult: "보완수사 진행중",
+        representatives: [{ side: "고소인", name: "최형사 변호사", firm: "법률사무소 정의" }],
+      },
+      progressEvents: [
+        { id: "p61", date: "2026-11-30", cat: "order", content: "보완수사 요구서 송부 (서울송파경찰서)", actor: "형사3부 검사", result: "수사 진행" },
+      ],
+      deliveries: [],
+      relatedCases: [
+        { type: "관련 형사", court: "서울동부지방법원", caseNo: "2026고단8821", result: "병합 검토", linkedId: "m3" },
+      ],
     },
   ],
   teamUsers: [
@@ -836,6 +1422,8 @@ function getMatterColFilterValue(m, colKey) {
       return nextH
         ? `${nextH.hearingType} (${String(nextH.scheduledAt).slice(0, 10)})`
         : "(기일 없음)";
+    case "courtSync":
+      return m.lastCourtSyncedAt ? formatRelTimePreview(m.lastCourtSyncedAt) : "(미동기화)";
     case "category":
       return `${m.isElectronic ? "ELEC " : ""}${m.subCategory}`;
     case "lawyers":
@@ -1125,6 +1713,10 @@ function renderDashboardBodyHtml() {
   const persona = getActivePersona();
 
   return `
+      ${renderCourtSyncControlWidgetHtml(false)}
+
+      ${renderUnreadDeliveriesWidgetHtml(state.dashboardQuery)}
+
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <p class="text-xs text-slate-400">${persona.role === "staff" ? "담당 배정 진행 사건" : "접근 가능 진행 사건"}</p>
@@ -1143,8 +1735,8 @@ function renderDashboardBodyHtml() {
         </div>
         <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <p class="text-xs text-slate-400">법원 동기화 상태</p>
-          <p class="mt-1 text-2xl font-bold text-emerald-400">정상</p>
-          <p class="mt-1 text-[11px] text-slate-400">매일 08:30 / 14:00 자동 체크</p>
+          <p class="mt-1 text-2xl font-bold text-emerald-400">${state.courtSync.isSyncing ? "진행중" : "정상"}</p>
+          <p class="mt-1 text-[11px] text-slate-400">최근: ${escapeHtml(formatRelTimePreview(state.courtSync.lastSyncAt))} (단축키 S)</p>
         </div>
       </div>
 
@@ -1244,7 +1836,9 @@ function renderDashboardBodyHtml() {
             }
           </div>
         </section>
-      </div>`;
+      </div>
+
+      ${renderCourtActivityFeedWidgetHtml(state.dashboardQuery)}`;
 }
 
 function patchDashboardResults() {
@@ -1419,6 +2013,8 @@ function renderInlineNewMatterCellHtml(colKey) {
       return `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="기관 / 부서" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
     case "hearing":
       return `<td class="px-2.5 py-2 text-[11px] text-slate-400">추가 후 입력</td>`;
+    case "courtSync":
+      return `<td class="px-2.5 py-2 text-[11px] text-slate-500">등록 후 동기화</td>`;
     case "category":
       return `<td class="px-2.5 py-2">
         <div class="flex items-center gap-1">
@@ -1507,6 +2103,21 @@ function renderMatterCellHtml(m, colKey, edit) {
             }">${hBadge.dLabel}</span><span class="text-slate-200">${highlightMatchHtml(nextH.hearingType, q)} · ${hBadge.text}</span>`
           : '<span class="text-slate-500">-</span>'
       }</td>`;
+    case "courtSync": {
+      const rel = formatRelTimePreview(m.lastCourtSyncedAt);
+      const unreadCnt = (m.deliveries || []).filter((d) => d.isUnread).length;
+      return `<td class="px-3 py-2" onclick="event.stopPropagation()">
+        <div class="flex items-center gap-1.5">
+          <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+            m.lastCourtSyncedAt
+              ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+              : "border-slate-700 bg-slate-800 text-slate-400"
+          }">${escapeHtml(rel)}</span>
+          ${unreadCnt > 0 ? `<span class="rounded bg-rose-500/20 px-1 py-0.5 text-[10px] font-semibold text-rose-200">미열람 ${unreadCnt}</span>` : ""}
+          <button type="button" onclick="simulateCourtSync('${m.id}')" title="이 사건 지금 법원 동기화" class="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-emerald-500 hover:text-emerald-300">↻</button>
+        </div>
+      </td>`;
+    }
     case "category":
       return `<td class="px-3 py-2">${
         edit
@@ -1607,6 +2218,15 @@ function renderMattersTableHtml(filtered) {
         <table class="w-full whitespace-nowrap text-left text-xs">
           <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
             <tr>
+              <th class="w-8 px-2.5 py-2.5 text-center">
+                <input
+                  type="checkbox"
+                  aria-label="전체 사건 선택"
+                  ${filtered.length > 0 && filtered.every((m) => state.courtSync.selectedMatterIds[m.id]) ? "checked" : ""}
+                  onchange="toggleAllMatterBatchSelect(this.checked)"
+                  class="h-3.5 w-3.5 accent-emerald-500"
+                />
+              </th>
               ${visCols
                 .map((col) =>
                   renderFilterThHtml(
@@ -1626,6 +2246,7 @@ function renderMattersTableHtml(filtered) {
               state.matterEditMode && state.showNewMatterRow
                 ? `
               <tr class="bg-emerald-950/35">
+                <td class="px-2.5 py-2 text-center text-[10px] text-slate-500">+</td>
                 ${visCols.map((col) => renderInlineNewMatterCellHtml(col.key)).join("")}
                 <td class="px-2.5 py-2 text-right">
                   <button type="button" onclick="addInlineMatterRow()" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500">
@@ -1657,6 +2278,15 @@ function renderMattersTableHtml(filtered) {
                           }`
                     }"
                   >
+                    <td class="w-8 px-2.5 py-2 text-center" onclick="event.stopPropagation()">
+                      <input
+                        type="checkbox"
+                        aria-label="${escapeHtml(m.title)} 선택"
+                        ${state.courtSync.selectedMatterIds[m.id] ? "checked" : ""}
+                        onchange="toggleMatterBatchSelect('${m.id}', this.checked)"
+                        class="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                    </td>
                     ${visCols.map((col) => renderMatterCellHtml(m, col.key, edit)).join("")}
                     ${
                       edit
@@ -1682,6 +2312,11 @@ function renderMattersTableHtml(filtered) {
       </div>
     </div>
   `;
+}
+
+function patchMattersSyncWidget() {
+  const slot = document.getElementById("matters-sync-widget-slot");
+  if (slot) slot.innerHTML = renderCourtSyncControlWidgetHtml(true);
 }
 
 function patchMattersWorkspace() {
@@ -1742,6 +2377,10 @@ function renderMatters() {
             <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
+      </div>
+
+      <div id="matters-sync-widget-slot">
+        ${renderCourtSyncControlWidgetHtml(true)}
       </div>
 
       <!-- Fixed Search & Filter Toolbar -->
@@ -2019,6 +2658,8 @@ function renderMatterDetail() {
           }
         </div>
       </section>
+
+      ${renderMatterCourtWidgetsHtml(m)}
     </div>
   `;
 }
@@ -2422,10 +3063,20 @@ const AUDIT_ACTION_META = {
     category: "matter",
     badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
   },
+  COURT_SYNC_ALL: {
+    label: "법원 일괄 동기화",
+    category: "matter",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
   COURT_HEARING_ACK: {
     label: "기일 확인 완료",
     category: "matter",
     badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  COURT_DELIVERY_ACK: {
+    label: "전자송달 열람 확인",
+    category: "matter",
+    badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
   },
   CONFLICT_CHECK_PASS: {
     label: "이해충돌 점검 통과",
@@ -4297,7 +4948,9 @@ function renderDetailModal() {
             <div><dt class="text-[11px] text-slate-500">관련사건</dt><dd class="font-mono text-slate-200">${escapeHtml(m.relatedCaseNo || "-")}</dd></div>
             <div><dt class="text-[11px] text-slate-500">특이[결과]</dt><dd class="text-slate-200">${escapeHtml(m.resultNote || "-")}</dd></div>
             <div class="col-span-2 sm:col-span-3"><dt class="text-[11px] text-slate-500">Spare1 / Spare2</dt><dd class="text-slate-300">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd></div>
-          </dl>`
+          </dl>
+
+          ${renderMatterCourtWidgetsHtml(m)}`
         }
       </div>
 
@@ -4579,6 +5232,11 @@ window.ackDemoHearing = function (matterId, hearingId) {
 window.simulateCourtSync = function (matterId) {
   const m = state.matters.find((x) => x.id === matterId);
   if (!m) return;
+  const nowIso = new Date().toISOString();
+  m.lastCourtSyncedAt = nowIso;
+  m.courtSyncStatus = "success";
+  state.courtSync.lastSyncAt = nowIso;
+
   m.hearings.push({
     id: `h_sync_${Date.now()}`,
     hearingType: "선고기일 (신규 동기화)",
@@ -4588,21 +5246,183 @@ window.simulateCourtSync = function (matterId) {
     changeState: "new",
     note: "방금 동기화로 신규 지정 감지",
   });
+  m.progressEvents = m.progressEvents || [];
+  m.progressEvents.unshift({
+    id: `ps_${Date.now()}`,
+    date: "2026-12-11",
+    cat: "brief",
+    content: "법원 API 실시간 조회 — 최신 진행내역·기일 반영 완료",
+    actor: "대법원 나의사건검색",
+    result: "동기화 완료",
+  });
   m.syncLogs.unshift({
     status: "성공",
-    detail: "신규 기일 1건 감지 (선고기일)",
+    detail: "신규 기일 1건 및 진행내역 반영",
     time: "방금 전",
   });
-  appendAudit("COURT_HEARING_SYNC", `${m.caseNo} 신규 기일 1건`);
-  showToast("법원 동기화 완료: 신규 선고기일 1건이 감지되었습니다.");
+  appendAudit("COURT_HEARING_SYNC", `${m.caseNo} 신규 기일·진행내역 동기화`);
+  showToast(`✓ ${m.caseNo} 법원 동기화 완료 (신규 선고기일 1건 반영)`);
   if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
     renderDetailModal();
   }
   if (state.activeTab === "matters") {
+    patchMattersSyncWidget();
+    patchMattersWorkspace();
+  } else if (state.activeTab === "dashboard") {
+    patchDashboardResults();
+  } else {
+    renderApp();
+  }
+};
+
+window.runCourtSyncAll = function (explicitIds) {
+  if (state.courtSync.isSyncing) return;
+  const visible = getVisibleMatters();
+  const selKeys = Object.keys(state.courtSync.selectedMatterIds || {}).filter(
+    (k) => state.courtSync.selectedMatterIds[k]
+  );
+  const targetIds = Array.isArray(explicitIds) && explicitIds.length > 0 ? explicitIds : selKeys;
+  const targets =
+    targetIds.length > 0 ? visible.filter((m) => targetIds.includes(m.id)) : visible;
+
+  if (targets.length === 0) {
+    showToast("동기화할 접근 가능 사건이 없습니다.");
+    return;
+  }
+
+  state.courtSync.isSyncing = true;
+  state.courtSync.syncProgress = 35;
+  if (state.activeTab === "matters") patchMattersSyncWidget();
+  else if (state.activeTab === "dashboard") patchDashboardResults();
+
+  setTimeout(() => {
+    state.courtSync.syncProgress = 80;
+    if (state.activeTab === "matters") patchMattersSyncWidget();
+    else if (state.activeTab === "dashboard") patchDashboardResults();
+  }, 150);
+
+  setTimeout(() => {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const kstClock = now.toLocaleTimeString("ko-KR", {
+      timeZone: "Asia/Seoul",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+
+    targets.forEach((m, idx) => {
+      m.lastCourtSyncedAt = nowIso;
+      m.courtSyncStatus = "success";
+      if (idx === 0) {
+        m.progressEvents = m.progressEvents || [];
+        m.progressEvents.unshift({
+          id: `sync_ev_${Date.now()}`,
+          date: "2026-12-11",
+          cat: "brief",
+          content: "상대방 추가 증거자료 제출 (실시간 동기화 감지)",
+          actor: "피고 소송대리인",
+          result: "신규 감지",
+        });
+      }
+    });
+
+    const providerLabels = {
+      mock: "Mock 시뮬레이터",
+      codef: "CODEF 규격",
+      hyphen: "하이픈 규격",
+    };
+    state.courtSync.isSyncing = false;
+    state.courtSync.syncProgress = 100;
+    state.courtSync.lastSyncAt = nowIso;
+    state.courtSync.selectedMatterIds = {};
+    state.courtSync.history.unshift({
+      id: `cs_${Date.now()}`,
+      time: `오늘 ${kstClock}`,
+      provider: providerLabels[state.courtSync.provider] || "Mock 시뮬레이터",
+      summary: `${targets.length}건 동기화 완료 (7대 법원 영역 최신화 · 신규 진행 1건)`,
+      status: "성공",
+    });
+
+    appendAudit("COURT_SYNC_ALL", `접근 사건 ${targets.length}건 일괄 동기화`);
+    showToast(`✓ 법원 API ${targets.length}건 동기화 완료 (최근 시각: 방금 전)`);
+
+    if (state.activeTab === "matters") {
+      patchMattersSyncWidget();
+      patchMattersWorkspace();
+    } else if (state.activeTab === "dashboard") {
+      patchDashboardResults();
+    } else {
+      renderApp();
+    }
+  }, 340);
+};
+
+window.ackDemoDelivery = function (matterId, deliveryId) {
+  const m = state.matters.find((x) => x.id === matterId);
+  if (!m) return;
+  const d = (m.deliveries || []).find((x) => x.id === deliveryId);
+  if (!d) return;
+  d.isUnread = false;
+  d.status = "열람완료";
+  appendAudit("COURT_DELIVERY_ACK", `${m.caseNo} · ${d.docName}`);
+  showToast(`✓ "${d.docName}" 전자송달 열람 확인(Ack) 완료`);
+  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
+    renderDetailModal();
+  }
+  if (state.activeTab === "dashboard") {
+    patchDashboardResults();
+  } else if (state.activeTab === "matters") {
+    patchMattersSyncWidget();
     patchMattersWorkspace();
   } else {
     renderApp();
   }
+};
+
+window.setCourtProviderMode = function (mode) {
+  state.courtSync.provider = mode;
+  const label = mode === "codef" ? "CODEF 실연동 규격" : mode === "hyphen" ? "하이픈(Hyphen) 규격" : "Mock 시뮬레이터";
+  showToast(`법원 API 어댑터 전환: ${label}`);
+  if (state.activeTab === "matters") patchMattersSyncWidget();
+  else if (state.activeTab === "dashboard") patchDashboardResults();
+};
+
+window.toggleCourtSyncHistory = function () {
+  state.courtSync.showHistory = !state.courtSync.showHistory;
+  if (state.activeTab === "matters") patchMattersSyncWidget();
+  else if (state.activeTab === "dashboard") patchDashboardResults();
+};
+
+window.setCourtActivityFilter = function (kind) {
+  state.courtSync.activityFilter = kind || "all";
+  if (state.activeTab === "dashboard") patchDashboardResults();
+};
+
+window.setModalCourtTab = function (tab) {
+  state.courtSync.modalCourtTab = tab || "snapshot";
+  if (state.detailModal?.kind === "matter") renderDetailModal();
+  else if (state.activeTab === "matterDetail") renderApp();
+};
+
+window.toggleMatterBatchSelect = function (matterId, checked) {
+  if (checked) state.courtSync.selectedMatterIds[matterId] = true;
+  else delete state.courtSync.selectedMatterIds[matterId];
+  patchMattersSyncWidget();
+};
+
+window.toggleAllMatterBatchSelect = function (checked) {
+  const rows = getFilteredMatters();
+  if (checked) {
+    rows.forEach((m) => {
+      state.courtSync.selectedMatterIds[m.id] = true;
+    });
+  } else {
+    state.courtSync.selectedMatterIds = {};
+  }
+  patchMattersSyncWidget();
+  patchMattersWorkspace();
 };
 
 window.toggleRevealPii = function (clientId) {
@@ -5887,7 +6707,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Screen-specific shortcuts
     if (state.activeTab === "dashboard") {
-      if (k === "n") {
+      if (k === "s") {
+        e.preventDefault();
+        window.runCourtSyncAll();
+      } else if (k === "n") {
         e.preventDefault();
         window.openIntakeModal();
       } else if (k === "i") {
@@ -5905,7 +6728,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (state.activeTab === "matters") {
       const rows = getFilteredMatters();
-      if (k === "n") {
+      if (k === "s") {
+        e.preventDefault();
+        window.runCourtSyncAll();
+      } else if (k === "n") {
         e.preventDefault();
         if (state.matterEditMode) window.toggleNewMatterRow();
         else window.openIntakeModal();
