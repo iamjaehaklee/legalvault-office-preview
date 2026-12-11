@@ -4459,6 +4459,9 @@ document.addEventListener("DOMContentLoaded", () => {
     state.activeTab = "clients";
     renderApp();
   });
+  document.getElementById("col-filter-popover").addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
   document.addEventListener("click", (e) => {
     if (!state.openColFilter) return;
     const pop = document.getElementById("col-filter-popover");
