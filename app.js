@@ -3,6 +3,83 @@ const FEEDBACK_API_URL =
 const DEADLINE_ISO = "2026-12-11T18:00:00+09:00";
 const DEADLINE_MS = Date.parse(DEADLINE_ISO);
 const REMEMBER_STORAGE_KEY = "lv_preview_remember";
+const DEFAULT_FEEDBACK_NICKNAME = "윤진주_부장님";
+
+const LV_ICONS = {
+  scale: `<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>`,
+  mailOpen: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z"/><path d="m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/></svg>`,
+  search: `<svg class="h-3.5 w-3.5 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+  eye: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  eyeOff: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`,
+  alertTriangle: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+  messageSquare: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  zap: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+};
+
+let _preserveScrollDepth = 0;
+function preserveScrollPositions(fn) {
+  if (typeof fn !== "function") return;
+  if (_preserveScrollDepth > 0) {
+    return fn();
+  }
+  const winScroll = { scrollX: window.scrollX || 0, scrollY: window.scrollY || 0 };
+  const keyedScrolls = new Map();
+  document.querySelectorAll("[data-scroll-key]").forEach((el) => {
+    const k = el.getAttribute("data-scroll-key");
+    if (k) {
+      keyedScrolls.set(k, { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft });
+    }
+  });
+  const stackScrolls = new Map();
+  document.querySelectorAll("[data-stack-id]").forEach((layer) => {
+    const sid = layer.getAttribute("data-stack-id");
+    if (!sid) return;
+    layer.querySelectorAll(".custom-scroll").forEach((el, idx) => {
+      stackScrolls.set(`${sid}:${idx}`, { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft });
+    });
+  });
+
+  const restore = () => {
+    try {
+      if (window.scrollX !== winScroll.scrollX || window.scrollY !== winScroll.scrollY) {
+        window.scrollTo(winScroll.scrollX, winScroll.scrollY);
+      }
+    } catch {
+      // Ignore scroll restoration error
+    }
+    keyedScrolls.forEach((pos, k) => {
+      const el = document.querySelector(`[data-scroll-key="${CSS.escape ? CSS.escape(k) : k}"]`);
+      if (el) {
+        el.scrollTop = pos.scrollTop;
+        el.scrollLeft = pos.scrollLeft;
+      }
+    });
+    document.querySelectorAll("[data-stack-id]").forEach((layer) => {
+      const sid = layer.getAttribute("data-stack-id");
+      if (!sid) return;
+      layer.querySelectorAll(".custom-scroll").forEach((el, idx) => {
+        const pos = stackScrolls.get(`${sid}:${idx}`);
+        if (pos) {
+          el.scrollTop = pos.scrollTop;
+          el.scrollLeft = pos.scrollLeft;
+        }
+      });
+    });
+  };
+
+  _preserveScrollDepth += 1;
+  let result;
+  try {
+    result = fn();
+  } finally {
+    _preserveScrollDepth -= 1;
+  }
+  restore();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => restore());
+  }
+  return result;
+}
 
 const {
   extractChosung,
@@ -56,8 +133,27 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function encArg(str) {
+  return encodeURIComponent(String(str ?? "")).replace(/'/g, "%27");
+}
+
 function highlightMatchHtml(rawText, rawQuery) {
   return sharedHighlightMatchHtml(rawText, rawQuery, escapeHtml);
+}
+
+function renderClickableAuditTargetHtml(rawTarget, rawQuery) {
+  const txt = String(rawTarget ?? "");
+  if (!txt) return "-";
+  const visible = getVisibleMatters();
+  const matchedMatter = visible.find((m) => m.caseNo && txt.includes(m.caseNo));
+  if (matchedMatter) {
+    return `<button type="button" onclick="event.stopPropagation(); openDetailModal('matter', '${matchedMatter.id}')" class="text-left text-emerald-300 hover:underline">${highlightMatchHtml(txt, rawQuery)}</button>`;
+  }
+  const matchedClient = state.clients.find((c) => c.name && txt.includes(c.name));
+  if (matchedClient) {
+    return `<button type="button" onclick="event.stopPropagation(); openDetailModal('client', '${matchedClient.id}')" class="text-left text-sky-300 hover:underline">${highlightMatchHtml(txt, rawQuery)}</button>`;
+  }
+  return highlightMatchHtml(txt, rawQuery);
 }
 
 const EMPTY_SORT_TOKENS = new Set(["", "-", "(없음)", "(기일 없음)", "(미지정)", "(배정 없음)"]);
@@ -125,12 +221,160 @@ function formatDeemedCountdownPreview(deemedIso) {
   return { label: `간주 D-${diffDays}`, cls: "border-amber-500/40 bg-amber-500/15 text-amber-200" };
 }
 
+function formatSyncChipTime(iso) {
+  if (!iso) return "미동기화";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "미동기화";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t) => parts.find((p) => p.type === t)?.value || "00";
+  return `${get("month")}.${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+function renderCourtSyncItemChipHtml(matterId, syncedAtIso, itemLabel = "") {
+  const labelStr = itemLabel || "항목";
+  const timeLabel = formatSyncChipTime(syncedAtIso);
+  return `<button type="button" onclick="event.stopPropagation(); simulateCourtSync('${matterId}', decodeURIComponent('${encArg(itemLabel || "")}'))" title="${escapeHtml(labelStr)} · 클릭 시 이 항목과 해당 사건의 전자소송 정보를 동기화합니다" class="lv-sync-chip inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-indigo-200 transition hover:bg-indigo-500/25"><span aria-hidden="true">↻</span><span>${escapeHtml(timeLabel)}</span></button>`;
+}
+
+function parseMultiTags(str) {
+  const parts = String(str ?? "")
+    .split(/[,;/，；／]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    if (!seen.has(p)) {
+      seen.add(p);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+function formatMultiTags(str) {
+  return parseMultiTags(str).join(", ");
+}
+
+function renderMultiTagChipsReadonlyHtml(str, query = "", badgeTone = "slate") {
+  const tags = parseMultiTags(str);
+  if (tags.length === 0) return '<span class="text-slate-500">-</span>';
+  const cls =
+    badgeTone === "emerald"
+      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+      : badgeTone === "sky"
+      ? "border-sky-500/35 bg-sky-500/10 text-sky-200"
+      : "border-slate-700 bg-slate-800/80 text-slate-200";
+  return tags
+    .map(
+      (tag) =>
+        `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] ${cls}">${
+          query ? highlightMatchHtml(tag, query) : escapeHtml(tag)
+        }</span>`
+    )
+    .join(" ");
+}
+
+function renderMultiTagChipsInnerHtml(tags) {
+  return tags
+    .map(
+      (tag) =>
+        `<span data-multi-tag-chip="${escapeHtml(tag)}" class="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-200"><span>${escapeHtml(tag)}</span><button type="button" onclick="removeMultiTagChip(this)" aria-label="${escapeHtml(tag)} 삭제" class="text-emerald-300/80 hover:text-white">×</button></span>`
+    )
+    .join("");
+}
+
+function renderMultiTagInputHtml(field, valuesStr, placeholder = "Enter 또는 쉼표(,)로 여러 개 추가", sid = "") {
+  const tags = parseMultiTags(valuesStr);
+  return `
+    <div data-multi-tag-wrap="${escapeHtml(field)}" data-stack-ref="${escapeHtml(sid)}" class="rounded-lg border border-slate-700 bg-slate-950 p-1.5 focus-within:border-emerald-500">
+      <input type="hidden" data-field="${escapeHtml(field)}" value="${escapeHtml(tags.join(", "))}" />
+      <div data-multi-tag-list class="flex flex-wrap gap-1 ${tags.length > 0 ? "mb-1.5" : ""}">
+        ${renderMultiTagChipsInnerHtml(tags)}
+      </div>
+      <div class="flex items-center gap-1">
+        <input
+          type="text"
+          data-multi-tag-entry="1"
+          placeholder="${escapeHtml(placeholder)}"
+          onkeydown="handleMultiTagKeydown(event, this)"
+          class="h-7 min-w-0 flex-1 bg-transparent px-1.5 text-xs text-white outline-none placeholder:text-slate-500"
+        />
+        <button type="button" onclick="addMultiTagFromBtn(this)" class="h-7 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 text-[11px] font-medium text-emerald-300 hover:border-emerald-500/50 hover:text-white">+ 추가</button>
+      </div>
+    </div>
+  `;
+}
+
+function commitMultiTagEntry(wrapEl) {
+  if (!wrapEl) return;
+  const hiddenEl = wrapEl.querySelector("input[type='hidden'][data-field]");
+  const entryEl = wrapEl.querySelector("[data-multi-tag-entry]");
+  const listEl = wrapEl.querySelector("[data-multi-tag-list]");
+  if (!hiddenEl || !listEl) return;
+  const current = parseMultiTags(hiddenEl.value);
+  const incoming = entryEl ? parseMultiTags(entryEl.value) : [];
+  const merged = parseMultiTags([...current, ...incoming].join(", "));
+  hiddenEl.value = merged.join(", ");
+  if (entryEl) entryEl.value = "";
+  listEl.innerHTML = renderMultiTagChipsInnerHtml(merged);
+  listEl.classList.toggle("mb-1.5", merged.length > 0);
+}
+
+window.handleMultiTagKeydown = function (e, entryEl) {
+  if (isImeComposingEvent(e)) return;
+  if (e.key === "Enter" || e.key === ",") {
+    e.preventDefault();
+    commitMultiTagEntry(entryEl.closest("[data-multi-tag-wrap]"));
+  }
+};
+
+window.addMultiTagFromBtn = function (btnEl) {
+  const wrapEl = btnEl.closest("[data-multi-tag-wrap]");
+  commitMultiTagEntry(wrapEl);
+  wrapEl?.querySelector("[data-multi-tag-entry]")?.focus();
+};
+
+window.removeMultiTagChip = function (btnEl) {
+  const wrapEl = btnEl.closest("[data-multi-tag-wrap]");
+  const chipEl = btnEl.closest("[data-multi-tag-chip]");
+  if (!wrapEl || !chipEl) return;
+  const target = chipEl.getAttribute("data-multi-tag-chip");
+  const hiddenEl = wrapEl.querySelector("input[type='hidden'][data-field]");
+  const listEl = wrapEl.querySelector("[data-multi-tag-list]");
+  if (!hiddenEl || !listEl) return;
+  const next = parseMultiTags(hiddenEl.value).filter((t) => t !== target);
+  hiddenEl.value = next.join(", ");
+  listEl.innerHTML = renderMultiTagChipsInnerHtml(next);
+  listEl.classList.toggle("mb-1.5", next.length > 0);
+};
+
+function flushMultiTagInputs(container) {
+  if (!container) return;
+  container.querySelectorAll("[data-multi-tag-wrap]").forEach((wrapEl) => {
+    commitMultiTagEntry(wrapEl);
+  });
+}
+
 function getAllUnreadDeliveries() {
   const list = [];
   for (const m of getVisibleMatters()) {
     for (const d of m.deliveries || []) {
       if (d.isUnread) {
-        list.push({ matterId: m.id, caseNo: m.caseNo, matterTitle: m.title, ...d });
+        list.push({
+          matterId: m.id,
+          caseNo: m.caseNo,
+          matterTitle: m.title,
+          matterLastSyncedAt: m.lastCourtSyncedAt,
+          ...d,
+        });
       }
     }
   }
@@ -152,6 +396,7 @@ function getRecentCourtActivity() {
           title: `${h.hearingType}${h.courtroom ? ` · ${h.courtroom}` : ""}`,
           detail: m.courtName || "",
           dateStr: h.scheduledAt,
+          lastSyncedAt: h.lastSyncedAt || m.lastCourtSyncedAt,
         });
       }
     }
@@ -166,6 +411,7 @@ function getRecentCourtActivity() {
         title: p.content,
         detail: [p.actor, p.result].filter(Boolean).join(" · "),
         dateStr: `${p.date}T09:00:00+09:00`,
+        lastSyncedAt: p.lastSyncedAt || m.lastCourtSyncedAt,
       });
     }
     for (const d of m.deliveries || []) {
@@ -179,6 +425,7 @@ function getRecentCourtActivity() {
         title: d.docName,
         detail: `${d.status} · ${d.recipient || ""}`,
         dateStr: d.sentAt,
+        lastSyncedAt: d.lastSyncedAt || m.lastCourtSyncedAt,
       });
     }
   }
@@ -191,84 +438,57 @@ function renderCourtSyncControlWidgetHtml(compact = false) {
   const syncedCount = visible.filter((m) => Boolean(m.lastCourtSyncedAt)).length;
   const unreadCount = getAllUnreadDeliveries().length;
   const selCount = Object.values(cs.selectedMatterIds || {}).filter(Boolean).length;
-  const providerMetaMap = {
-    mock: { label: "Mock 시뮬레이터 (7대 영역)", cls: "border-sky-500/40 bg-sky-500/15 text-sky-200" },
-    codef: { label: "CODEF 실연동 규격", cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200" },
-    hyphen: { label: "하이픈(Hyphen) 규격", cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200" },
-  };
-  const pMeta = providerMetaMap[cs.provider] || providerMetaMap.mock;
 
   return `
-    <section id="court-sync-control-widget" class="rounded-2xl border border-slate-800 bg-slate-900/75 ${compact ? "p-3.5" : "p-4"}">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-sm text-emerald-300">
-            ⚖
-          </div>
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="text-xs sm:text-sm font-semibold text-white">법원 API 동기화 제어</h2>
-              <span class="rounded border px-2 py-0.5 text-[10px] font-semibold ${pMeta.cls}">${escapeHtml(pMeta.label)}</span>
-              ${
-                unreadCount > 0
-                  ? `<span class="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-rose-200">미열람 송달 ${unreadCount}건</span>`
-                  : ""
-              }
-            </div>
-            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-              <span class="tabular-nums">
-                🕒 최근 동기화: <strong id="court-last-sync-rel" class="text-emerald-300">${escapeHtml(formatRelTimePreview(cs.lastSyncAt))}</strong>
-                <span class="text-slate-500">(${escapeHtml(formatSyncKstPreview(cs.lastSyncAt))})</span>
-              </span>
-              <span class="tabular-nums">연동 사건 ${syncedCount}/${visible.length}건</span>
-            </div>
-          </div>
+    <section id="court-sync-control-widget" class="rounded-xl border border-slate-800 bg-slate-900/75 ${compact ? "px-3 py-2" : "p-3"}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-500/35 bg-emerald-500/15 text-emerald-300">${LV_ICONS.scale}</span>
+          <span class="font-semibold text-white">법원 사건 동기화</span>
+          <span class="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">대법원 전자소송 연동</span>
+          ${
+            unreadCount > 0
+              ? `<span class="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-rose-200">미열람 송달 ${unreadCount}건</span>`
+              : ""
+          }
+          <span class="text-[11px] text-slate-400 tabular-nums">
+            최근: <strong id="court-last-sync-rel" class="text-emerald-300">${escapeHtml(formatRelTimePreview(cs.lastSyncAt))}</strong>
+            <span class="hidden sm:inline text-slate-500">(${escapeHtml(formatSyncChipTime(cs.lastSyncAt))})</span>
+            · 연동 ${syncedCount}/${visible.length}건
+          </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[10px]">
-            ${[
-              { k: "mock", l: "Mock" },
-              { k: "codef", l: "CODEF" },
-              { k: "hyphen", l: "Hyphen" },
-            ]
-              .map(
-                (opt) => `<button type="button" onclick="setCourtProviderMode('${opt.k}')" class="rounded px-2 py-1 font-medium transition ${
-                  cs.provider === opt.k ? "bg-slate-800 text-emerald-300" : "text-slate-400 hover:text-white"
-                }">${opt.l}</button>`
-              )
-              .join("")}
-          </div>
-          <button type="button" onclick="toggleCourtSyncHistory()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white">
+          <button type="button" onclick="toggleCourtSyncHistory()" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] font-medium text-slate-300 hover:text-white">
             이력 (${cs.history.length})
           </button>
-          <button type="button" id="btn-court-sync-all" onclick="runCourtSyncAll()" ${cs.isSyncing ? "disabled" : ""} class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60">
+          <button type="button" id="btn-court-sync-all" onclick="runCourtSyncAll()" ${cs.isSyncing ? "disabled" : ""} class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60">
             <span class="${cs.isSyncing ? "animate-spin inline-block" : ""}">↻</span>
-            <span>${cs.isSyncing ? "동기화 중..." : selCount > 0 ? `선택 ${selCount}건 동기화` : "지금 전체 동기화"}</span>
-            <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">S</kbd>
+            <span>${cs.isSyncing ? "전자소송 동기화 중..." : selCount > 0 ? `선택 ${selCount}건 전자소송 동기화` : "전자소송 동기화"}</span>
+            <kbd class="lv-kbd border-indigo-300/60 bg-indigo-800/80 text-white">S</kbd>
           </button>
         </div>
       </div>
 
       ${
         cs.isSyncing
-          ? `<div class="mt-3 space-y-1">
+          ? `<div class="mt-2 space-y-1">
               <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div class="h-full rounded-full bg-emerald-400 transition-all duration-200" style="width:${cs.syncProgress}%"></div>
+                <div class="h-full rounded-full bg-indigo-400 transition-all duration-200" style="width:${cs.syncProgress}%"></div>
               </div>
-              <p class="text-[11px] text-emerald-300">접근 권한(RLS) 범위 사건의 7대 법원 영역(기일·진행·송달·소가·대리인·심급·관련사건)을 동기화 중... (${cs.syncProgress}%)</p>
+              <p class="text-[11px] text-indigo-300">담당 변호사 사건의 법원 기일·진행·송달 정보를 동기화 중... (${cs.syncProgress}%)</p>
             </div>`
           : ""
       }
 
       ${
         cs.showHistory
-          ? `<div class="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-              <div class="mb-2 flex items-center justify-between">
+          ? `<div class="mt-2 rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+              <div class="mb-1.5 flex items-center justify-between">
                 <span class="text-[11px] font-semibold text-slate-200">최근 법원 API 동기화 이력</span>
                 <span class="text-[10px] text-slate-500">자동 + 수동 실행 로그</span>
               </div>
-              <div class="custom-scroll max-h-36 space-y-1.5 overflow-y-auto">
+              <div data-scroll-key="court-sync-history" class="custom-scroll max-h-32 space-y-1.5 overflow-y-auto">
                 ${cs.history
                   .map(
                     (h) => `
@@ -297,33 +517,35 @@ function renderUnreadDeliveriesWidgetHtml(query = "") {
   );
   if (deliveries.length === 0) return "";
   return `
-    <section class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-rose-200">
-          ✉ 미열람 전자송달 · 송달간주(7일) 카운트다운 (${deliveries.length}건)
+    <section class="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5">
+      <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-200">
+          ${LV_ICONS.mailOpen}
+          <span>미열람 전자송달 · 송달간주(7일) 카운트다운 (${deliveries.length}건)</span>
         </h2>
-        <span class="text-[11px] text-rose-200/75">등재 후 7일 경과 시 자동 송달간주(상소·보정 불변기간 기산)</span>
+        <span class="text-[11px] text-rose-200/75">등재 후 7일 경과 시 자동 송달간주</span>
       </div>
       <div class="space-y-2">
         ${deliveries
           .map((d) => {
             const cd = formatDeemedCountdownPreview(d.deemedAt);
             return `
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/25 bg-slate-950/80 px-4 py-3">
-                <div>
-                  <div class="flex flex-wrap items-center gap-2">
+              <div class="lv-interactive-item flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-slate-950/80 px-3 py-2">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     ${d.isPeremptory ? '<span class="rounded border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">불변기간 주의</span>' : ""}
                     <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${cd.cls}">${cd.label}</span>
-                    <button type="button" onclick="openDetailModal('matter', '${d.matterId}')" class="text-left text-sm font-semibold text-white hover:underline">
+                    <button type="button" onclick="openDetailModal('matter', '${d.matterId}')" class="text-left text-xs font-semibold text-white hover:underline">
                       ${highlightMatchHtml(d.docName, query)}
                     </button>
+                    ${renderCourtSyncItemChipHtml(d.matterId, d.lastSyncedAt || d.matterLastSyncedAt || d.sentAt, `송달 ${d.docName}`)}
                   </div>
-                  <p class="mt-0.5 text-xs tabular-nums text-slate-400">
+                  <p class="mt-0.5 text-[11px] tabular-nums text-slate-400">
                     ${highlightMatchHtml(d.caseNo, query)} · ${highlightMatchHtml(d.matterTitle, query)} · 등재 ${formatKst(d.sentAt)}
                   </p>
                 </div>
-                <button type="button" onclick="ackDemoDelivery('${d.matterId}', '${d.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500">
-                  ✓ 열람 확인(Ack)
+                <button type="button" onclick="ackDemoDelivery('${d.matterId}', '${d.id}')" class="h-8 shrink-0 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-500">
+                  송달을 확인합니다
                 </button>
               </div>
             `;
@@ -348,7 +570,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
     { k: "service", l: "송달내역" },
   ];
   return `
-    <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+    <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold text-white">최근 법원 변동 피드 (7대 API 영역)</h2>
         <div class="flex flex-wrap gap-1">
@@ -363,7 +585,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
             .join("")}
         </div>
       </div>
-      <div class="custom-scroll max-h-60 space-y-2 overflow-y-auto">
+      <div data-scroll-key="court-activity-feed" class="custom-scroll max-h-60 space-y-2 overflow-y-auto">
         ${
           all.length === 0
             ? '<p class="py-6 text-center text-xs text-slate-500">조건에 맞는 법원 변동 내역이 없습니다.</p>'
@@ -371,7 +593,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
                 .slice(0, 12)
                 .map(
                   (item) => `
-              <button type="button" onclick="openDetailModal('matter', '${item.matterId}')" class="flex w-full items-start justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3.5 py-2.5 text-left hover:border-slate-600">
+              <div onclick="openDetailModal('matter', '${item.matterId}')" role="button" tabindex="0" class="lv-interactive-item flex w-full cursor-pointer items-start justify-between gap-3 rounded-lg border border-slate-800/90 bg-slate-950/75 px-3 py-2 text-left">
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -383,6 +605,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
                     }">${escapeHtml(item.badge)}</span>
                     <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(item.caseNo, query)}</span>
                     <span class="truncate text-xs text-white">${highlightMatchHtml(item.title, query)}</span>
+                    ${renderCourtSyncItemChipHtml(item.matterId, item.lastSyncedAt, item.title)}
                   </div>
                   ${
                     item.detail
@@ -391,7 +614,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
                   }
                 </div>
                 <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${escapeHtml(String(item.dateStr).slice(0, 10))}</span>
-              </button>
+              </div>
             `
                 )
                 .join("")
@@ -401,16 +624,16 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
   `;
 }
 
-function renderMatterCourtWidgetsHtml(m) {
+function renderMatterCourtWidgetsHtml(m, courtTabOverride = null) {
   const b = m.courtBasic || {};
   const reps = b.representatives || [];
   const progress = m.progressEvents || [];
   const deliveries = m.deliveries || [];
   const related = m.relatedCases || [];
-  const tab = state.courtSync.modalCourtTab || "snapshot";
+  const tab = courtTabOverride || state.courtSync.modalCourtTab || "snapshot";
 
   return `
-    <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
+    <div class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
           ${[
@@ -419,7 +642,7 @@ function renderMatterCourtWidgetsHtml(m) {
             { k: "related", l: `심급·관련사건 (${related.length})` },
           ]
             .map(
-              (t) => `<button type="button" onclick="setModalCourtTab('${t.k}')" class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+              (t) => `<button type="button" onclick="setModalCourtTab('${t.k}', this)" class="h-8 rounded-lg border px-2.5 text-[11px] font-medium transition ${
                 tab === t.k
                   ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
                   : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
@@ -428,11 +651,10 @@ function renderMatterCourtWidgetsHtml(m) {
             .join("")}
         </div>
         <div class="flex items-center gap-2">
-          <span class="text-[11px] text-slate-400 tabular-nums">
-            최근 동기화: <strong class="text-emerald-300">${escapeHtml(formatRelTimePreview(m.lastCourtSyncedAt))}</strong>
-          </span>
-          <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25">
-            ↻ 이 사건 동기화
+          <span class="text-[11px] text-slate-400 tabular-nums">기본정보:</span>
+          ${renderCourtSyncItemChipHtml(m.id, b.lastSyncedAt || m.lastCourtSyncedAt, "법원 기본정보")}
+          <button type="button" onclick="simulateCourtSync('${m.id}')" class="h-8 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25">
+            ↻ 전자소송 동기화
           </button>
         </div>
       </div>
@@ -441,8 +663,12 @@ function renderMatterCourtWidgetsHtml(m) {
         tab === "snapshot"
           ? `<div class="grid gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
               <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                <p class="text-[10px] text-slate-500">재판부 · 담당계</p>
-                <p class="mt-0.5 font-medium text-white">${escapeHtml(m.courtDepartment || "-")} ${b.chargeDivision ? `· ${escapeHtml(b.chargeDivision)}` : ""}</p>
+                <p class="text-[10px] text-slate-500">법원·공소청·경찰 등 기관 / 담당부·담당자</p>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  ${renderMultiTagChipsReadonlyHtml(m.courtName || "", "", "emerald")}
+                  ${renderMultiTagChipsReadonlyHtml(m.courtDepartment || "", "", "slate")}
+                  ${b.chargeDivision ? `<span class="inline-flex items-center rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(b.chargeDivision)}</span>` : ""}
+                </div>
               </div>
               <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
                 <p class="text-[10px] text-slate-500">접수일 · 종국결과</p>
@@ -458,23 +684,24 @@ function renderMatterCourtWidgetsHtml(m) {
               </div>
             </div>`
           : tab === "timeline"
-          ? `<div class="custom-scroll max-h-52 space-y-2 overflow-y-auto text-xs">
+          ? `<div data-scroll-key="matter-court-timeline-${m.id}" class="custom-scroll max-h-52 space-y-2 overflow-y-auto text-xs">
               ${deliveries
                 .map(
                   (d) => `
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2">
+                <div class="lv-interactive-item flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
                       d.isUnread ? "border-rose-500/40 bg-rose-500/20 text-rose-200" : "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
                     }">${escapeHtml(d.status)}</span>
                     ${d.isPeremptory ? '<span class="rounded bg-rose-500/25 px-1 py-0.5 text-[10px] text-rose-200">불변기간</span>' : ""}
                     <span class="font-medium text-white">${escapeHtml(d.docName)}</span>
+                    ${renderCourtSyncItemChipHtml(m.id, d.lastSyncedAt || m.lastCourtSyncedAt, `송달 ${d.docName}`)}
                   </div>
                   <div class="flex items-center gap-2">
                     <span class="tabular-nums text-[11px] text-slate-400">${formatKst(d.sentAt)}</span>
                     ${
                       d.isUnread
-                        ? `<button type="button" onclick="ackDemoDelivery('${m.id}', '${d.id}')" class="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-rose-500">열람 확인</button>`
+                        ? `<button type="button" onclick="ackDemoDelivery('${m.id}', '${d.id}')" class="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500">송달을 확인합니다</button>`
                         : ""
                     }
                   </div>
@@ -485,11 +712,12 @@ function renderMatterCourtWidgetsHtml(m) {
               ${progress
                 .map(
                   (p) => `
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+                <div class="lv-interactive-item flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(p.cat)}</span>
                     <span class="text-slate-100">${escapeHtml(p.content)}</span>
                     ${p.actor ? `<span class="text-[11px] text-slate-400">· ${escapeHtml(p.actor)}</span>` : ""}
+                    ${renderCourtSyncItemChipHtml(m.id, p.lastSyncedAt || m.lastCourtSyncedAt, p.content)}
                   </div>
                   <span class="tabular-nums text-[11px] text-slate-400">${escapeHtml(p.result || "")} · ${escapeHtml(p.date)}</span>
                 </div>
@@ -505,14 +733,15 @@ function renderMatterCourtWidgetsHtml(m) {
                   : related
                       .map(
                         (rc) => `
-                    <div class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/75 px-3 py-2">
+                    <div class="lv-interactive-item flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/75 px-3 py-2">
                       <span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">${escapeHtml(rc.type)}</span>
                       ${
                         rc.linkedId
                           ? `<button type="button" onclick="openDetailModal('matter', '${rc.linkedId}')" class="font-mono font-semibold text-emerald-300 hover:underline">${escapeHtml(rc.caseNo)}</button>`
-                          : `<span class="font-mono text-white">${escapeHtml(rc.caseNo)}</span>`
+                          : `<button type="button" onclick="openMatterByRef(decodeURIComponent('${encArg(rc.caseNo)}'), decodeURIComponent('${encArg(rc.court)}'), decodeURIComponent('${encArg(rc.type)}'))" class="font-mono font-semibold text-sky-300 hover:underline">${escapeHtml(rc.caseNo)}</button>`
                       }
                       <span class="text-[11px] text-slate-400">${escapeHtml(rc.court)} · ${escapeHtml(rc.result)}</span>
+                      ${renderCourtSyncItemChipHtml(m.id, rc.lastSyncedAt || m.lastCourtSyncedAt, `관련사건 ${rc.caseNo}`)}
                     </div>
                   `
                       )
@@ -547,6 +776,28 @@ function formatHearingBadge(iso) {
   const dLabel =
     diffDays === 0 ? "D-Day" : diffDays > 0 ? `D-${diffDays}` : `D+${Math.abs(diffDays)}`;
   return { text: `${kstDate} (${weekday}) ${kstTime}`, dLabel, urgent: diffDays >= 0 && diffDays <= 1, kstDate };
+}
+
+function formatHearingTitleDate(iso) {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
+  const kstDate = d.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const nowYear = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 4);
+  const [yr, mo, dy] = kstDate.split("-");
+  const weekday = d
+    .toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" })
+    .replace(/[()]/g, "")
+    .trim();
+  const kstTime = d.toLocaleTimeString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const datePart = yr === nowYear ? `${mo}.${dy}` : `${yr.slice(2)}.${mo}.${dy}`;
+  return `${datePart}(${weekday}) ${kstTime}`;
 }
 
 const PREVIEW_COL_PRESETS_KEY = "lv_preview_col_presets_v1";
@@ -598,16 +849,15 @@ const MATTER_COLUMNS = [
   { key: "caseNo", label: "사건번호 · 사건명 (G/H)" },
   { key: "client", label: "의뢰인 · 지위 (B/C)" },
   { key: "opponent", label: "상대방 (D)" },
-  { key: "court", label: "계속기관 · 부서 (E/F)" },
+  { key: "court", label: "기관 · 담당부/담당자 (E/F)", title: "법원·공소청·경찰 등 기관 / 담당부·재판장·주심판사·주임검사·담당수사관 등" },
   { key: "hearing", label: "기일 · 잔여일 (I/J/K)" },
   { key: "courtSync", label: "최근 동기화" },
   { key: "category", label: "소분류 · 전자 (N/O)" },
   { key: "lawyers", label: "수임 / 수행 (P/Q)" },
-  { key: "managementNo", label: "관리번호 (W)" },
+  { key: "managementNo", label: "관리번호 (자동)" },
   { key: "retainedOn", label: "수임일 (V)" },
   { key: "assistantStaff", label: "보조 (R)" },
   { key: "assignedDepartment", label: "담당부서 (S)" },
-  { key: "externalKey", label: "키값 (A)" },
   { key: "relatedCaseNo", label: "관련사건 (M)" },
   { key: "resultNote", label: "특이[결과] (L)" },
   { key: "registeredAt", label: "등록일/인 (T/U)" },
@@ -627,7 +877,6 @@ const CORE_COL_PRESET = {
   retainedOn: true,
   assistantStaff: false,
   assignedDepartment: false,
-  externalKey: false,
   relatedCaseNo: false,
   resultNote: false,
   registeredAt: false,
@@ -647,7 +896,6 @@ const ALL_25_COL_PRESET = {
   retainedOn: true,
   assistantStaff: true,
   assignedDepartment: true,
-  externalKey: true,
   relatedCaseNo: true,
   resultNote: true,
   registeredAt: true,
@@ -679,6 +927,266 @@ const COL_ORDER_STORAGE_KEYS = {
   clients: "lv_preview_col_order_clients_v1",
   audit: "lv_preview_col_order_audit_v1",
 };
+
+const COL_WIDTH_STORAGE_KEYS = {
+  matters: "lv_preview_col_widths_matters_v1",
+  clients: "lv_preview_col_widths_clients_v1",
+};
+
+const DASH_SPLIT_STORAGE_KEY = "lv_preview_dash_split_v1";
+
+function clampDashSplitPct(pct) {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return 50;
+  return Math.max(28, Math.min(72, Math.round(n * 10) / 10));
+}
+
+function loadDashSplitPct() {
+  try {
+    const raw = localStorage.getItem(DASH_SPLIT_STORAGE_KEY);
+    if (!raw) return 50;
+    return clampDashSplitPct(parseFloat(raw));
+  } catch {
+    return 50;
+  }
+}
+
+function saveDashSplitPct(pct) {
+  try {
+    localStorage.setItem(DASH_SPLIT_STORAGE_KEY, String(clampDashSplitPct(pct)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+window.startDashSplitResize = function (e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const splitter = e.currentTarget;
+  const container = document.getElementById("dash-split-container");
+  if (!splitter || !container) return;
+
+  const rect = container.getBoundingClientRect();
+  if (!rect.width) return;
+
+  let latestPct = clampDashSplitPct(state.dashboardSplitPct ?? 50);
+  splitter.classList.add("is-dragging");
+  document.body.classList.add("lv-col-resizing");
+
+  const onMove = (ev) => {
+    const pct = clampDashSplitPct(((ev.clientX - rect.left) / rect.width) * 100);
+    latestPct = pct;
+    container.style.setProperty("--dash-left-pct", `${pct}%`);
+  };
+
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    splitter.classList.remove("is-dragging");
+    document.body.classList.remove("lv-col-resizing");
+    state.dashboardSplitPct = latestPct;
+    saveDashSplitPct(latestPct);
+  };
+
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+};
+
+window.resetDashSplitWidth = function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  state.dashboardSplitPct = 50;
+  saveDashSplitPct(50);
+  const container = document.getElementById("dash-split-container");
+  if (container) {
+    container.style.setProperty("--dash-left-pct", "50%");
+  }
+  showToast("✓ 최근 화면 좌우 너비를 50:50으로 복원했습니다.");
+};
+
+const DEFAULT_COL_WIDTHS = {
+  matters: {
+    caseNo: 240,
+    client: 155,
+    opponent: 150,
+    court: 360, // 기관·담당부/담당자 기본 폭 20% 확장
+    hearing: 215,
+    courtSync: 135,
+    category: 145,
+    lawyers: 140,
+    managementNo: 125,
+    retainedOn: 110,
+    assistantStaff: 110,
+    assignedDepartment: 115,
+    relatedCaseNo: 140,
+    resultNote: 180,
+    registeredAt: 150,
+    spare1: 150,
+  },
+  clients: {
+    type: 88,
+    name: 165,
+    assignedLawyer: 135,
+    linkedMatters: 220,
+    phone: 140,
+    email: 185,
+    address: 230,
+    idNumber: 150,
+    companyOrTitle: 155,
+    memo: 200,
+  },
+};
+
+const COL_WIDTH_MIN = 72;
+const COL_WIDTH_MAX = 720;
+let activeColResize = null;
+
+function clampColWidth(w) {
+  const n = Math.round(Number(w) || 140);
+  return Math.max(COL_WIDTH_MIN, Math.min(COL_WIDTH_MAX, n));
+}
+
+function loadColWidths(tableKind) {
+  const key = COL_WIDTH_STORAGE_KEYS[tableKind];
+  if (!key) return {};
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const defaults = DEFAULT_COL_WIDTHS[tableKind] || {};
+    const clean = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k in defaults && typeof v === "number" && Number.isFinite(v)) {
+        clean[k] = clampColWidth(v);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveColWidths(tableKind, widthMap) {
+  const key = COL_WIDTH_STORAGE_KEYS[tableKind];
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(widthMap));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getColWidth(tableKind, colKey) {
+  const custom = state.colWidths?.[tableKind]?.[colKey];
+  if (typeof custom === "number" && Number.isFinite(custom)) {
+    return clampColWidth(custom);
+  }
+  return DEFAULT_COL_WIDTHS[tableKind]?.[colKey] || 140;
+}
+
+function isCustomColWidths(tableKind) {
+  const custom = state.colWidths?.[tableKind];
+  if (!custom) return false;
+  return Object.keys(custom).length > 0;
+}
+
+window.resetColWidths = function (tableKind) {
+  if (!state.colWidths[tableKind]) return;
+  state.colWidths[tableKind] = {};
+  saveColWidths(tableKind, {});
+  showToast("✓ 열 폭을 기본값으로 초기화했습니다.");
+  renderApp();
+};
+
+window.resetSingleColWidth = function (e, tableKind, colKey) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (state.colWidths[tableKind] && colKey in state.colWidths[tableKind]) {
+    delete state.colWidths[tableKind][colKey];
+    saveColWidths(tableKind, state.colWidths[tableKind]);
+  }
+  showToast("✓ 해당 열 폭을 기본값으로 복원했습니다.");
+  if (tableKind === "matters") patchMattersWorkspace();
+  else if (tableKind === "clients") patchClientsWorkspace();
+  else renderApp();
+};
+
+window.startColResize = function (e, tableKind, colKey) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const handle = e.currentTarget;
+  const th = handle.closest("th");
+  const table = th?.closest("table");
+  const colEl = table?.querySelector(`colgroup col[data-col-key="${colKey}"]`);
+  if (!th || !table || !colEl) return;
+
+  const startX = e.clientX;
+  const startWidth = Math.round(th.getBoundingClientRect().width) || getColWidth(tableKind, colKey);
+  const startTableWidth = Math.round(table.getBoundingClientRect().width);
+  let lastWidth = startWidth;
+
+  th.setAttribute("draggable", "false");
+  handle.classList.add("is-resizing");
+  document.body.classList.add("lv-col-resizing");
+
+  const onMove = (ev) => {
+    const dx = ev.clientX - startX;
+    const nextW = clampColWidth(startWidth + dx);
+    lastWidth = nextW;
+    colEl.style.width = `${nextW}px`;
+    table.style.width = `${Math.max(startTableWidth + (nextW - startWidth), 0)}px`;
+  };
+
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    document.body.classList.remove("lv-col-resizing");
+    handle.classList.remove("is-resizing");
+    th.setAttribute("draggable", "true");
+    activeColResize = null;
+
+    if (!state.colWidths[tableKind]) state.colWidths[tableKind] = {};
+    state.colWidths[tableKind][colKey] = lastWidth;
+    saveColWidths(tableKind, state.colWidths[tableKind]);
+
+    const resetBtnId = tableKind === "matters" ? "btn-reset-matter-col-widths" : "btn-reset-client-col-widths";
+    const resetBtn = document.getElementById(resetBtnId);
+    if (resetBtn) resetBtn.classList.remove("hidden");
+  };
+
+  activeColResize = { tableKind, colKey };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+};
+
+function renderEditModeSwitchHtml(isOn, onclickExpr, ariaLabel) {
+  return `
+    <button
+      type="button"
+      role="switch"
+      aria-checked="${isOn ? "true" : "false"}"
+      aria-label="${escapeHtml(ariaLabel)}"
+      onclick="${onclickExpr}"
+      title="편집모드 On/Off 전환 (단축키 E)"
+      class="lv-edit-switch inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold transition ${
+        isOn
+          ? "border-emerald-500/60 bg-emerald-500/20 text-emerald-200"
+          : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500 hover:text-white"
+      }"
+    >
+      <span>편집모드</span>
+      <span class="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${isOn ? "bg-emerald-600" : "bg-slate-600"}">
+        <span class="inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${isOn ? "translate-x-3.5" : "translate-x-0.5"}"></span>
+      </span>
+      <kbd class="lv-kbd opacity-85">E</kbd>
+    </button>
+  `;
+}
 
 function getDefaultColsForTable(tableKind) {
   if (tableKind === "matters") return MATTER_COLUMNS;
@@ -725,16 +1233,16 @@ function isCustomColOrder(tableKind) {
 
 const SHORTCUTS_BY_TAB = {
   global: [
-    { keys: ["⌘K"], desc: "통합 검색 팔레트 열기 (어디서나)" },
+    { keys: ["K"], desc: "통합 검색 팔레트 열기 (⌘K · Ctrl+K 지원)" },
     { keys: ["/"], desc: "현재 화면 검색창 포커스" },
-    { keys: ["1", "2", "3", "4"], desc: "대시보드 · 사건 · 고객 · 보안 이동" },
+    { keys: ["1", "2", "3"], desc: "사건 · 고객 · 최근 이동" },
     { keys: ["?"], desc: "키보드 단축키 전체 안내 열기/닫기" },
     { keys: ["Esc"], desc: "모달 · 팝오버 닫기 / 검색 포커스 해제" },
   ],
   dashboard: [
     { keys: ["S"], desc: "법원 API 전체 동기화 즉시 실행" },
     { keys: ["N"], desc: "빠른 사건 등록 모달 열기" },
-    { keys: ["A"], desc: "가장 위 미확인 기일 확인(Ack)" },
+    { keys: ["A"], desc: "가장 위 확인 필요한 기일 확인" },
     { keys: ["I"], desc: "Local-First E2EE 보안 비교 모달 열기" },
   ],
   matters: [
@@ -754,7 +1262,6 @@ const SHORTCUTS_BY_TAB = {
   ],
   security: [
     { keys: ["S"], desc: "송무직원 ↔ 대표변호사 시점 전환" },
-    { keys: ["R"], desc: "감사 기록 필터 · 정렬 초기화" },
   ],
 };
 
@@ -807,7 +1314,9 @@ const state = {
   clientColSort: null,
   clientConfirmDeleteId: null,
   revealedClients: {},
-  detailModal: null, // { kind: "matter" | "client", id, editing, confirmDelete, showAddHearing }
+  detailModalStack: [], // Array of { stackId, kind, id, extra, confirmDelete, showAddHearing, courtTab, draft, rect, zIndex, hidden }
+  activeWindowId: null,
+  partyProfiles: {},
   openColFilter: null,
   feedbackOpen: false,
   feedbackOpenFlag: Date.now() < DEADLINE_MS,
@@ -823,8 +1332,13 @@ const state = {
   auditColFilters: {},
   auditColSort: null,
   dashboardQuery: "",
+  dashboardLeftFilter: "all", // all | unread | brief | order | service
+  dashboardHearingFilter: "all", // all | unacked
+  dashboardSplitPct: loadDashSplitPct(),
   focusedMatterRowIdx: -1,
   focusedClientRowIdx: -1,
+  searchHits: [],
+  searchActiveIdx: -1,
   courtSync: {
     provider: "mock", // mock | codef | hyphen
     lastSyncAt: "2026-12-11T08:30:00+09:00",
@@ -838,8 +1352,8 @@ const state = {
       {
         id: "cs1",
         time: "오늘 08:30:12",
-        provider: "Mock 시뮬레이터",
-        summary: "전체 6건 중 접근 가능 사건 동기화 완료 (기일변경 1, 미열람 송달 2)",
+        provider: "대법원 전자소송 연동",
+        summary: "담당 변호사 4인(김정의 · 이소속 · 박민준 · 정수빈) 사건 동기화 완료",
         status: "성공",
       },
     ],
@@ -850,9 +1364,13 @@ const state = {
     clients: loadColOrder("clients"),
     audit: loadColOrder("audit"),
   },
+  colWidths: {
+    matters: loadColWidths("matters"),
+    clients: loadColWidths("clients"),
+  },
   killSwitchConfirmId: null,
   staffLawyerMap: {
-    u3: ["u2"], // 박송무 과장 -> 이소속 변호사 담당 사건 접근 허용
+    u3: ["u1", "u2", "u5", "u6"], // 윤진주 부장 -> 4인 변호사(김정의·이소속·박민준·정수빈) 사건 관리
   },
   clients: [
     {
@@ -873,7 +1391,7 @@ const state = {
       id: "c2",
       type: "corp",
       name: "(주)한빛테크놀로지",
-      assignedLawyer: "이소속 변호사",
+      assignedLawyer: "박민준 변호사",
       companyOrTitle: "법무팀 박팀장 · 고문사",
       phone: "02-555-4321",
       phoneMasked: "***-***-4321",
@@ -901,7 +1419,7 @@ const state = {
       id: "c4",
       type: "person",
       name: "이수진",
-      assignedLawyer: "최형사 변호사",
+      assignedLawyer: "정수빈 변호사",
       companyOrTitle: "프리랜서 디자이너 · 홈페이지 상담",
       phone: "010-3329-7788",
       phoneMasked: "***-****-7788",
@@ -915,7 +1433,7 @@ const state = {
       id: "c5",
       type: "corp",
       name: "(주)청명로지스",
-      assignedLawyer: "이소속 변호사",
+      assignedLawyer: "정수빈 변호사",
       companyOrTitle: "준법지원실 · 대표 추천",
       phone: "031-442-1190",
       phoneMasked: "***-***-1190",
@@ -929,10 +1447,10 @@ const state = {
   matters: [
     {
       id: "m1",
-      externalKey: "M-2026-0001",
+      externalKey: "LV-2026-0001",
       caseNo: "2026가합12345",
       courtName: "서울중앙지방법원",
-      courtDepartment: "민사합의 제15부",
+      courtDepartment: "민사합의 제15부, 재판장 이판사, 주심판사 최판사",
       title: "홍길동 손해배상(기) 청구",
       subCategory: "민사",
       isElectronic: true,
@@ -941,12 +1459,12 @@ const state = {
       clientPosition: "원고",
       retainingLawyer: "김정의",
       handlingLawyer: "이소속",
-      assistantStaff: "박송무",
+      assistantStaff: "윤진주",
       assignedDepartment: "송무1팀",
       registeredAt: "2026-11-28",
-      registeredByName: "박송무 과장",
+      registeredByName: "윤진주 부장",
       retainedOn: "2026-11-27",
-      managementNo: "LV-2026-001",
+      managementNo: "LV-2026-0001",
       relatedCaseNo: "2026카합201",
       resultNote: "준비서면 2차 제출 예정",
       spare1: "부동산가압류 연동",
@@ -1010,7 +1528,7 @@ const state = {
     },
     {
       id: "m2",
-      externalKey: "M-2026-0002",
+      externalKey: "LV-2026-0002",
       caseNo: "2026가단50912",
       courtName: "수원지방법원",
       courtDepartment: "민사3단독",
@@ -1018,16 +1536,16 @@ const state = {
       subCategory: "상사",
       isElectronic: true,
       status: "active",
-      leadLawyerId: "u2",
+      leadLawyerId: "u5",
       clientPosition: "원고",
       retainingLawyer: "김정의",
-      handlingLawyer: "이소속",
-      assistantStaff: "박송무",
+      handlingLawyer: "박민준",
+      assistantStaff: "윤진주",
       assignedDepartment: "기업송무팀",
       registeredAt: "2026-12-01",
-      registeredByName: "이소속 변호사",
+      registeredByName: "박민준 변호사",
       retainedOn: "2026-11-30",
-      managementNo: "LV-2026-002",
+      managementNo: "LV-2026-0002",
       relatedCaseNo: "",
       resultNote: "청구취지 확장 검토",
       spare1: "기성고 감정 신청",
@@ -1079,10 +1597,10 @@ const state = {
     },
     {
       id: "m3",
-      externalKey: "M-2026-0003",
+      externalKey: "LV-2026-0003",
       caseNo: "2026고단8821",
-      courtName: "서울동부지방법원",
-      courtDepartment: "형사6단독",
+      courtName: "서울동부지방법원, 서울동부지방검찰청",
+      courtDepartment: "형사6단독, 주임검사 한검사",
       title: "김민수 특정경제범죄(사기) 공판",
       subCategory: "형사",
       isElectronic: false,
@@ -1096,7 +1614,7 @@ const state = {
       registeredAt: "2026-11-15",
       registeredByName: "김정의 대표",
       retainedOn: "2026-11-14",
-      managementNo: "LV-2026-003",
+      managementNo: "LV-2026-0003",
       relatedCaseNo: "2026초기411",
       resultNote: "증인 2명 신문 예정",
       spare1: "불구속 공판",
@@ -1139,7 +1657,7 @@ const state = {
     },
     {
       id: "m4",
-      externalKey: "M-2026-0004",
+      externalKey: "LV-2026-0004",
       caseNo: "2026느단3410",
       courtName: "서울가정법원",
       courtDepartment: "가사2단독",
@@ -1156,7 +1674,7 @@ const state = {
       registeredAt: "2026-11-20",
       registeredByName: "최형사 변호사",
       retainedOn: "2026-11-19",
-      managementNo: "LV-2026-004",
+      managementNo: "LV-2026-0004",
       relatedCaseNo: "",
       resultNote: "금융거래정보 제출명령 회신 대기",
       spare1: "",
@@ -1195,7 +1713,7 @@ const state = {
     },
     {
       id: "m5",
-      externalKey: "M-2026-0005",
+      externalKey: "LV-2026-0005",
       caseNo: "2026구합6120",
       courtName: "서울행정법원",
       courtDepartment: "행정부 제4부",
@@ -1203,16 +1721,16 @@ const state = {
       subCategory: "행정",
       isElectronic: true,
       status: "active",
-      leadLawyerId: "u2",
+      leadLawyerId: "u6",
       clientPosition: "원고",
       retainingLawyer: "김정의",
-      handlingLawyer: "이소속",
-      assistantStaff: "박송무",
+      handlingLawyer: "정수빈",
+      assistantStaff: "윤진주",
       assignedDepartment: "행정·공법팀",
       registeredAt: "2026-12-04",
-      registeredByName: "박송무 과장",
+      registeredByName: "윤진주 부장",
       retainedOn: "2026-12-03",
-      managementNo: "LV-2026-005",
+      managementNo: "LV-2026-0005",
       relatedCaseNo: "2026아1088",
       resultNote: "집행정지 인용 결정",
       spare1: "처분서 송달일 기준 제소기간 준수",
@@ -1258,10 +1776,10 @@ const state = {
     },
     {
       id: "m6",
-      externalKey: "M-2026-0006",
+      externalKey: "LV-2026-0006",
       caseNo: "2026형제19204",
-      courtName: "서울중앙지방검찰청",
-      courtDepartment: "형사3부",
+      courtName: "서울중앙지방검찰청, 서울송파경찰서",
+      courtDepartment: "형사3부, 주임검사 김검사, 담당수사관 박경위",
       title: "김민수 업무상배임 불송치 이의신청",
       subCategory: "형사",
       isElectronic: false,
@@ -1275,7 +1793,7 @@ const state = {
       registeredAt: "2026-10-10",
       registeredByName: "최형사 변호사",
       retainedOn: "2026-10-08",
-      managementNo: "LV-2026-006",
+      managementNo: "LV-2026-0006",
       relatedCaseNo: "2026고단8821",
       resultNote: "보완수사 요구 결정",
       spare1: "",
@@ -1321,6 +1839,22 @@ const state = {
       status: "active",
     },
     {
+      id: "u5",
+      name: "박민준 변호사",
+      email: "lawyer.park@def-law.kr",
+      role: "lawyer",
+      mfa: "TOTP (aal2)",
+      status: "active",
+    },
+    {
+      id: "u6",
+      name: "정수빈 변호사",
+      email: "lawyer.jung@def-law.kr",
+      role: "lawyer",
+      mfa: "TOTP (aal2)",
+      status: "active",
+    },
+    {
       id: "u4",
       name: "최형사 변호사",
       email: "lawyer.choi@def-law.kr",
@@ -1330,8 +1864,8 @@ const state = {
     },
     {
       id: "u3",
-      name: "박송무 과장",
-      email: "staff.park@def-law.kr",
+      name: "윤진주 부장",
+      email: "staff.yoon@def-law.kr",
       role: "staff",
       mfa: "Passkey (aal2)",
       status: "active",
@@ -1339,14 +1873,155 @@ const state = {
   ],
   auditLogs: [
     { action: "COURT_HEARING_SYNC", target: "2026가합12345", actor: "시스템 워커", time: "오늘 08:30" },
-    { action: "STAFF_LAWYER_ASSIGN", target: "박송무 -> 이소속", actor: "김정의", time: "오늘 09:05" },
+    { action: "STAFF_LAWYER_ASSIGN", target: "윤진주 부장 -> 4인 변호사", actor: "김정의", time: "오늘 09:05" },
     { action: "CLIENT_PII_REVEAL", target: "김민수 (연락처)", actor: "김정의", time: "오늘 09:12" },
-    { action: "CONFLICT_CHECK_PASS", target: "2026가단50912", actor: "이소속", time: "어제 17:45" },
+    { action: "CONFLICT_CHECK_PASS", target: "2026가단50912", actor: "박민준", time: "어제 17:45" },
   ],
 };
 
-// Initialize activeTab cleanly to dashboard
-state.activeTab = "dashboard";
+// Expand sample matters to 30 realistic Korean cases across Lawtop 25 columns & 7 Court API domains
+function buildExpandedSampleMatters() {
+  const templates = [
+    { caseNo: "2026가단60411", court: "서울중앙지방법원", dept: "민사52단독", div: "민사제52계", title: "한빛엔지니어링 공사대금 청구", sub: "민사", elec: true, status: "active", lead: "u2", pos: "원고", ret: "김정의", han: "이소속", stf: "윤진주", team: "송무1팀", client: "한빛엔지니어링", opp: "주식회사 태성건설", hearingType: "제2회 변론기일", hOffsetDays: 4, hour: "10:00", room: "동관 306호 법정", claim: 92000000, rel: "2026카단1045", note: "기성고 감정 신청서 제출 완료", regDate: "2026-11-24" },
+    { caseNo: "2026가합20891", court: "서울동부지방법원", dept: "민사합의 제11부", div: "민사제11계", title: "박지연 임대차보증금 반환 청구", sub: "민사", elec: true, status: "active", lead: "u6", pos: "원고", ret: "김정의", han: "정수빈", stf: "윤진주", team: "송무1팀", client: "박지연", opp: "최임대인", hearingType: "제1회 변론기일", hOffsetDays: 5, hour: "11:00", room: "302호 법정", claim: 340000000, rel: "2026타채4120", note: "내용증명 및 임대차계약서 원본 대조", regDate: "2026-11-22" },
+    { caseNo: "2026가합31204", court: "수원지방법원", dept: "민사합의 제14부", div: "민사제14계", title: "넥스트리테일 물품대금 정산 청구", sub: "상사", elec: true, status: "active", lead: "u5", pos: "원고", ret: "박민준", han: "박민준", stf: "윤진주", team: "기업송무팀", client: "주식회사 넥스트리테일", opp: "주식회사 블루유통", hearingType: "변론준비기일", hOffsetDays: 6, hour: "14:00", room: "본관 411호", claim: 215000000, rel: "", note: "거래명세표·세금계산서 을호증 반박", regDate: "2026-11-20" },
+    { caseNo: "2026드단40118", court: "서울가정법원", dept: "가사3단독", div: "가사제3계", title: "윤서연 이혼 및 재산분할 청구", sub: "가사", elec: true, status: "active", lead: "u1", pos: "원고", ret: "김정의", han: "김정의", stf: "윤진주", team: "가사팀", client: "윤서연", opp: "강민호", hearingType: "가사조정기일", hOffsetDays: 7, hour: "15:30", room: "조정실 204호", claim: 180000000, rel: "2026즈단1190", note: "금융거래정보 제출명령 회신 도착", regDate: "2026-11-19" },
+    { caseNo: "2026구합71102", court: "서울행정법원", dept: "행정5부", div: "행정제5계", title: "디지털헬스케어 과징금 부과처분 취소", sub: "행정", elec: true, status: "active", lead: "u2", pos: "원고", ret: "김정의", han: "이소속", stf: "윤진주", team: "행정·조세팀", client: "주식회사 디지털헬스케어", opp: "공정거래위원회", hearingType: "제2회 변론기일", hOffsetDays: 9, hour: "10:30", room: "대법정 B202호", claim: 450000000, rel: "2026아1182", note: "집행정지 인용 결정 확정", regDate: "2026-11-17" },
+    { caseNo: "2026카합30881", court: "인천지방법원", dept: "민사21부", div: "신청제21계", title: "알파상사 전속거래금지 가처분 신청", sub: "상사", elec: true, status: "active", lead: "u6", pos: "신청인", ret: "김정의", han: "정수빈", stf: "윤진주", team: "기업송무팀", client: "주식회사 알파상사", opp: "베타물류 주식회사", hearingType: "심문기일", hOffsetDays: 2, hour: "16:00", room: "신관 308호", claim: 120000000, rel: "2026가합31920", note: "소명자료 추가 제출 준비", regDate: "2026-11-16" },
+    { caseNo: "2026가단55091", court: "서울서부지방법원", dept: "민사4단독", div: "민사제4계", title: "정우성 부당이득금 반환 청구", sub: "민사", elec: true, status: "active", lead: "u5", pos: "피고", ret: "이소속", han: "박민준", stf: "윤진주", team: "송무1팀", client: "정우성", opp: "오상준", hearingType: "제3회 변론기일", hOffsetDays: 10, hour: "11:30", room: "305호 법정", claim: 68000000, rel: "", note: "소멸시효 완성 항변서 제출", regDate: "2026-11-15" },
+    { caseNo: "2026나2048102", court: "서울고등법원", dept: "민사12부", div: "민사제12계", title: "그린에너지 주주대표소송 항소심", sub: "상사", elec: true, status: "active", lead: "u1", pos: "항소인", ret: "김정의", han: "김정의", stf: "윤진주", team: "기업송무팀", client: "그린에너지 소수주주단", opp: "김전대표 외 2인", hearingType: "항소심 제1회 변론", hOffsetDays: 12, hour: "14:30", room: "서초별관 501호", claim: 890000000, rel: "2025가합58120", note: "항소이유서 보충 서면 작성 중", regDate: "2026-11-14" },
+    { caseNo: "2026가소309124", court: "서울남부지방법원", dept: "민사소액2단독", div: "소액제2계", title: "이수진 용역대금 미지급 청구", sub: "민사", elec: true, status: "active", lead: "u2", pos: "원고", ret: "이소속", han: "이소속", stf: "윤진주", team: "송무1팀", client: "이수진", opp: "주식회사 엠케이", hearingType: "이행권고결정 이의", hOffsetDays: 13, hour: "10:15", room: "202호 법정", claim: 24000000, rel: "", note: "이메일 발주 내역 증빙 정리", regDate: "2026-11-12" },
+    { caseNo: "2026타경80214", court: "서울북부지방법원", dept: "경매7계", div: "집행제7계", title: "성북구 상가근저당권 실행 경매", sub: "기타", elec: false, status: "active", lead: "u6", pos: "채권자", ret: "김정의", han: "정수빈", stf: "윤진주", team: "송무1팀", client: "우리신협", opp: "주식회사 성북개발", hearingType: "배당기일", hOffsetDays: 15, hour: "14:00", room: "경매법정 101호", claim: 620000000, rel: "", note: "채권계산서 제출 기한 확인", regDate: "2026-11-10" },
+    { caseNo: "2026가합41820", court: "부산지방법원", dept: "민사합의 제8부", div: "민사제8계", title: "해운대마린 하자보수 손해배상", sub: "민사", elec: true, status: "active", lead: "u5", pos: "피고", ret: "박민준", han: "박민준", stf: "윤진주", team: "송무1팀", client: "해운대마린건설", opp: "오션뷰 입주자대표회의", hearingType: "현장검증기일", hOffsetDays: 17, hour: "13:30", room: "현장 · 부산 해운대", claim: 540000000, rel: "", note: "감정인 의견서 반박 준비", regDate: "2026-11-08" },
+    { caseNo: "2026구단21904", court: "대전지방법원", dept: "행정2단독", div: "행정제2계", title: "강태공 산재요양 불승인 처분 취소", sub: "행정", elec: true, status: "active", lead: "u6", pos: "원고", ret: "정수빈", han: "정수빈", stf: "윤진주", team: "행정·조세팀", client: "강태공", opp: "근로복지공단", hearingType: "제1회 변론기일", hOffsetDays: 19, hour: "11:00", room: "별관 207호", claim: 75000000, rel: "", note: "진료기록감정 촉탁 신청", regDate: "2026-11-06" },
+    { caseNo: "2026드합50219", court: "수원가정법원", dept: "가사합의 제1부", div: "가사제1계", title: "송지훈 유류분반환 청구", sub: "가사", elec: true, status: "pending", lead: "u2", pos: "원고", ret: "김정의", han: "이소속", stf: "윤진주", team: "가사팀", client: "송지훈", opp: "송지석 외 1인", hearingType: "", hOffsetDays: 0, hour: "", room: "", claim: 410000000, rel: "2026카단908", note: "과세정보 제출명령 대기 중", regDate: "2026-11-05" },
+    { caseNo: "2026가단70331", court: "대구지방법원", dept: "민사9단독", div: "민사제9계", title: "신세계섬유 매매대금 반환 청구", sub: "상사", elec: true, status: "active", lead: "u1", pos: "피고", ret: "김정의", han: "김정의", stf: "윤진주", team: "기업송무팀", client: "신세계섬유 주식회사", opp: "영남원단", hearingType: "제2회 변론기일", hOffsetDays: 21, hour: "15:00", room: "신관 403호", claim: 88000000, rel: "", note: "납품 불량률 검수표 제출 예정", regDate: "2026-11-03" },
+    { caseNo: "2026차전41092", court: "서울중앙지방법원", dept: "독촉2과", div: "독촉제2계", title: "클라우드테크 SaaS 이용료 지급명령", sub: "상사", elec: true, status: "active", lead: "u5", pos: "채권자", ret: "박민준", han: "박민준", stf: "윤진주", team: "기업송무팀", client: "주식회사 클라우드테크", opp: "스타트업코", hearingType: "", hOffsetDays: 0, hour: "", room: "", claim: 19500000, rel: "", note: "정본 송달 완료 (이의기간 진행)", regDate: "2026-11-02" },
+    { caseNo: "2026비합1044", court: "서울중앙지방법원", dept: "민사50부", div: "신청제50계", title: "바이오젠 임시주총 소집허가", sub: "상사", elec: true, status: "active", lead: "u6", pos: "신청인", ret: "김정의", han: "정수빈", stf: "윤진주", team: "기업송무팀", client: "바이오젠 투자조합", opp: "바이오젠 주식회사", hearingType: "심문기일", hOffsetDays: 3, hour: "14:20", room: "동관 558호", claim: 300000000, rel: "", note: "주주명부 열람가처분 병행", regDate: "2026-11-01" },
+    { caseNo: "2026가합18744", court: "서울중앙지방법원", dept: "민사합의 제25부", div: "민사제25계", title: "홍길동 영업비밀 침해금지 반소", sub: "상사", elec: true, status: "active", lead: "u2", pos: "반소원고", ret: "김정의", han: "이소속", stf: "윤진주", team: "기업송무팀", client: "홍길동", opp: "주식회사 알파상사", hearingType: "제1회 변론기일", hOffsetDays: 23, hour: "10:00", room: "서관 560호", claim: 250000000, rel: "2026가합12345", note: "본소와 병합 심리 요청", regDate: "2026-10-30" },
+    { caseNo: "2026머20319", court: "서울중앙지방법원", dept: "조정센터 4부", div: "조정제4계", title: "조현아 프랜차이즈 가맹계약 해지 조정", sub: "민사", elec: true, status: "pending", lead: "u5", pos: "신청인", ret: "박민준", han: "박민준", stf: "윤진주", team: "송무1팀", client: "조현아", opp: "주식회사 더카페본사", hearingType: "조정기일", hOffsetDays: 25, hour: "16:30", room: "조정센터 3실", claim: 52000000, rel: "", note: "조정안 초안 의뢰인 검토 중", regDate: "2026-10-28" },
+    { caseNo: "2026가단48109", court: "인천지방법원", dept: "민사7단독", div: "민사제7계", title: "서해물류 운송계약 손해배상", sub: "상사", elec: true, status: "active", lead: "u2", pos: "피고", ret: "김정의", han: "이소속", stf: "윤진주", team: "기업송무팀", client: "서해물류 주식회사", opp: "동방무역", hearingType: "증인신문기일", hOffsetDays: 27, hour: "15:00", room: "312호 법정", claim: 112000000, rel: "", note: "운송주선인 증인신문사항 제출", regDate: "2026-10-25" },
+    { caseNo: "2026구합62118", court: "서울행정법원", dept: "행정11부", div: "행정제11계", title: "세무법인 청송 법인세 부과 취소", sub: "행정", elec: true, status: "active", lead: "u1", pos: "원고", ret: "김정의", han: "김정의", stf: "윤진주", team: "행정·조세팀", client: "청송산업 주식회사", opp: "강남세무서장", hearingType: "제3회 변론기일", hOffsetDays: 29, hour: "10:40", room: "B204호", claim: 740000000, rel: "", note: "조세심판원 결정례 추가 제출", regDate: "2026-10-22" },
+    { caseNo: "2026회합1005", court: "서울회생법원", dept: "회생제12부", div: "회생제12계", title: "세진정밀 간이회생 절차 개시 신청", sub: "기타", elec: true, status: "active", lead: "u2", pos: "채무자", ret: "김정의", han: "이소속", stf: "윤진주", team: "기업송무팀", client: "세진정밀 주식회사", opp: "채권자협의회", hearingType: "대표자 심문", hOffsetDays: 8, hour: "14:00", room: "회생법정 1호", claim: 1200000000, rel: "", note: "회생계획안 초안 작성", regDate: "2026-10-18" },
+    { caseNo: "2026가합11092", court: "서울중앙지방법원", dept: "민사합의 제18부", div: "민사제18계", title: "김하늘 저작권 침해 손해배상 (종결)", sub: "민사", elec: true, status: "closed", lead: "u5", pos: "원고", ret: "박민준", han: "박민준", stf: "윤진주", team: "송무1팀", client: "김하늘", opp: "메타디자인 스튜디오", hearingType: "선고기일", hOffsetDays: -5, hour: "10:00", room: "서관 358호", claim: 60000000, rel: "", note: "원고 일부 승소 판결 확정", regDate: "2026-09-14" },
+    { caseNo: "2026고단9401", court: "서울중앙지방법원", dept: "형사18단독", div: "형사제18계", title: "박철수 전자금융거래법 위반", sub: "형사", elec: false, status: "active", lead: "u4", pos: "피고인", ret: "최형사", han: "최형사", stf: "한전담", team: "형사팀", client: "박철수", opp: "대한민국(검찰)", hearingType: "제2회 공판기일", hOffsetDays: 11, hour: "14:00", room: "형사법정 524호", claim: 0, rel: "", note: "합의서 및 탄원서 양형자료 제출", regDate: "2026-10-12" },
+    { caseNo: "2026가합50990", court: "서울중앙지방법원", dept: "민사합의 제30부", div: "민사제30계", title: "미래자산운용 M&A 계약 해제금 청구", sub: "상사", elec: true, status: "active", lead: "u1", pos: "원고", ret: "김정의", han: "김정의", stf: "윤진주", team: "기업자문팀", client: "미래자산운용", opp: "코리아인베스트먼트", hearingType: "제1회 변론기일", hOffsetDays: 14, hour: "11:00", room: "동관 466호", claim: 2400000000, rel: "2026카합910", note: "대표변호사 직할 M&A 분쟁", regDate: "2026-10-05" },
+  ];
+
+  const baseSyncTimes = [
+    "2026-12-11T08:30:00+09:00",
+    "2026-12-11T08:25:00+09:00",
+    "2026-12-11T08:20:00+09:00",
+    "2026-12-10T18:45:00+09:00",
+    "2026-12-10T17:30:00+09:00",
+  ];
+
+  return templates.map((t, idx) => {
+    const num = idx + 7; // m7..m30
+    const pad4 = String(num).padStart(4, "0");
+    const scheduledIso = t.hearingType
+      ? new Date(Date.parse("2026-12-11T00:00:00+09:00") + t.hOffsetDays * 86400000)
+          .toISOString()
+          .slice(0, 10) + `T${t.hour}:00+09:00`
+      : null;
+
+    return {
+      id: `m${num}`,
+      externalKey: `LV-2026-${pad4}`,
+      caseNo: t.caseNo,
+      courtName: t.court,
+      courtDepartment: t.dept,
+      title: t.title,
+      subCategory: t.sub,
+      isElectronic: t.elec,
+      status: t.status,
+      leadLawyerId: t.lead,
+      clientPosition: t.pos,
+      retainingLawyer: t.ret,
+      handlingLawyer: t.han,
+      assistantStaff: t.stf,
+      assignedDepartment: t.team,
+      registeredAt: t.regDate,
+      registeredByName: `${t.stf} · 법률사무소 정의`,
+      retainedOn: t.regDate,
+      managementNo: `LV-2026-${pad4}`,
+      relatedCaseNo: t.rel,
+      resultNote: t.note,
+      spare1: t.status === "closed" ? "종결 기록 보관" : "",
+      spare2: "",
+      parties: [
+        { name: t.client, role: "의뢰인", position: t.pos },
+        { name: t.opp, role: "상대방", position: t.pos === "원고" ? "피고" : "상대" },
+      ],
+      hearings: scheduledIso
+        ? [
+            {
+              id: `h${num}_1`,
+              hearingType: t.hearingType,
+              scheduledAt: scheduledIso,
+              courtroom: t.room,
+              source: "법원 API",
+              changeState: idx % 5 === 0 ? "new" : "confirmed",
+              note: t.note,
+            },
+          ]
+        : [],
+      syncLogs: [
+        {
+          status: "성공",
+          detail: t.hearingType ? `${t.hearingType} 정보 동기화` : "사건 진행 내역 확인",
+          time: "오늘 08:30",
+        },
+      ],
+      lastCourtSyncedAt: baseSyncTimes[idx % baseSyncTimes.length],
+      courtSyncStatus: "success",
+      courtBasic: {
+        chargeDivision: t.div,
+        receiptDate: t.regDate,
+        finalResult: t.status === "closed" ? "판결확정" : "진행중",
+        confirmedDate: t.status === "closed" ? "2026-12-06" : "",
+        claimAmount: t.claim,
+        plaintiffClaimAmount: t.claim,
+        defendantClaimAmount: 0,
+        stampFee: t.claim > 0 ? Math.round(t.claim * 0.0045) : 0,
+        representatives: [
+          { side: t.pos, name: `${t.han} 변호사`, firm: "법률사무소 정의" },
+        ],
+      },
+      progressEvents: [
+        {
+          id: `p${num}_1`,
+          date: "2026-12-08",
+          cat: idx % 2 === 0 ? "brief" : "order",
+          content: t.note || "소송 서면 및 증거자료 제출",
+          actor: `${t.han} 변호사`,
+          result: "접수",
+        },
+      ],
+      deliveries: t.elec
+        ? [
+            {
+              id: `d${num}_1`,
+              docName: idx % 2 === 0 ? "변론기일통지서" : "준비서면 부본",
+              sentAt: "2026-12-07T11:15:00+09:00",
+              recipient: `${t.pos} 대리인`,
+              status: "열람완료",
+              isUnread: false,
+              isPeremptory: false,
+            },
+          ]
+        : [],
+      relatedCases: t.rel
+        ? [{ type: "관련사건", court: t.court, caseNo: t.rel, result: "진행중", linkedId: "" }]
+        : [],
+    };
+  });
+}
+
+state.matters.push(...buildExpandedSampleMatters());
+
+// Initialize activeTab cleanly to matters (first tab)
+state.activeTab = "matters";
 
 function getActivePersona() {
   return state.teamUsers.find((u) => u.id === state.activePersonaId) || state.teamUsers[0];
@@ -1425,7 +2100,7 @@ function getMatterColFilterValue(m, colKey) {
     case "courtSync":
       return m.lastCourtSyncedAt ? formatRelTimePreview(m.lastCourtSyncedAt) : "(미동기화)";
     case "category":
-      return `${m.isElectronic ? "ELEC " : ""}${m.subCategory}`;
+      return `${m.isElectronic ? "전자소송" : "종이소송"} ${m.subCategory}`;
     case "lawyers":
       return `${m.retainingLawyer || "-"} / ${m.handlingLawyer || "-"}`;
     case "managementNo":
@@ -1436,8 +2111,6 @@ function getMatterColFilterValue(m, colKey) {
       return m.assistantStaff || "(없음)";
     case "assignedDepartment":
       return m.assignedDepartment || "(없음)";
-    case "externalKey":
-      return m.externalKey || "(없음)";
     case "relatedCaseNo":
       return m.relatedCaseNo || "(없음)";
     case "resultNote":
@@ -1557,6 +2230,7 @@ function getFilteredMatters() {
   const list = visible.filter((m) => {
     if (state.matterFilter === "active" && m.status !== "active") return false;
     if (state.matterFilter === "elec" && !m.isElectronic) return false;
+    if (state.matterFilter === "paper" && m.isElectronic) return false;
     if (state.matterFilter === "unacked" && !m.hearings.some((h) => h.changeState !== "confirmed")) return false;
     if (state.matterFilter === "this_week") {
       if (!m.hearings.some((h) => Date.parse(h.scheduledAt) >= now && Date.parse(h.scheduledAt) <= weekLimit)) {
@@ -1581,6 +2255,16 @@ function getFilteredMatters() {
 
   list.sort((a, b) => {
     if (state.matterColSort) {
+      if (state.matterColSort.key === "hearing") {
+        const ta = a.hearings[0]?.scheduledAt ? Date.parse(a.hearings[0].scheduledAt) : NaN;
+        const tb = b.hearings[0]?.scheduledAt ? Date.parse(b.hearings[0].scheduledAt) : NaN;
+        const ea = !Number.isFinite(ta);
+        const eb = !Number.isFinite(tb);
+        if (ea && eb) return 0;
+        if (ea) return 1;
+        if (eb) return -1;
+        return state.matterColSort.dir === "asc" ? ta - tb : tb - ta;
+      }
       const va = getMatterColFilterValue(a, state.matterColSort.key);
       const vb = getMatterColFilterValue(b, state.matterColSort.key);
       return compareSortValues(va, vb, state.matterColSort.dir);
@@ -1669,7 +2353,14 @@ function getAllHearings() {
   const list = [];
   for (const m of getVisibleMatters()) {
     for (const h of m.hearings) {
-      list.push({ ...h, matterId: m.id, caseNo: m.caseNo, matterTitle: m.title, courtName: m.courtName });
+      list.push({
+        ...h,
+        matterId: m.id,
+        caseNo: m.caseNo,
+        matterTitle: m.title,
+        courtName: m.courtName,
+        matterLastSyncedAt: m.lastCourtSyncedAt,
+      });
     }
   }
   return list.sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
@@ -1685,219 +2376,423 @@ function renderNav() {
       tab === state.activeTab ||
       (tab === "matters" && state.activeTab === "matterDetail");
     if (active) {
-      btn.classList.add("bg-slate-800", "text-white");
+      btn.classList.add("bg-slate-800", "text-white", "nav-tab-active");
       btn.classList.remove("text-slate-400");
     } else {
-      btn.classList.remove("bg-slate-800", "text-white");
+      btn.classList.remove("bg-slate-800", "text-white", "nav-tab-active");
       btn.classList.add("text-slate-400");
     }
   });
   const roleSel = document.getElementById("role-switcher");
-  if (roleSel) roleSel.value = state.activePersonaId;
+  if (roleSel) {
+    roleSel.value = state.activePersonaId;
+    if (typeof syncCustomDropdownLabel === "function") {
+      syncCustomDropdownLabel(roleSel);
+    }
+  }
 }
 
+function getDashboardProgressEvents(query = "") {
+  const events = [];
+  for (const m of getVisibleMatters()) {
+    for (const p of m.progressEvents || []) {
+      events.push({
+        id: p.id,
+        matterId: m.id,
+        caseNo: m.caseNo,
+        matterTitle: m.title,
+        courtName: m.courtName,
+        date: p.date || "",
+        cat: p.cat || "order",
+        content: p.content || "",
+        actor: p.actor || "",
+        result: p.result || "",
+        lastSyncedAt: p.lastSyncedAt || m.lastCourtSyncedAt,
+      });
+    }
+  }
+  return events
+    .filter((ev) => matchesAnyField([ev.caseNo, ev.matterTitle, ev.content, ev.actor, ev.result], query))
+    .sort((a, b) => Date.parse(`${b.date}T00:00:00+09:00`) - Date.parse(`${a.date}T00:00:00+09:00`));
+}
+
+window.setDashboardLeftFilter = function (filter) {
+  state.dashboardLeftFilter = filter;
+  patchDashboardResults();
+};
+
+window.setDashboardHearingFilter = function (filter) {
+  state.dashboardHearingFilter = filter;
+  patchDashboardResults();
+};
+
 function renderDashboardBodyHtml() {
-  const visibleMatters = getVisibleMatters();
   const dq = state.dashboardQuery.trim();
+  const cs = state.courtSync;
+  const lf = state.dashboardLeftFilter || "all";
+  const hf = state.dashboardHearingFilter || "all";
+
+  const unreadDeliveries = getAllUnreadDeliveries().filter((d) =>
+    matchesAnyField([d.caseNo, d.matterTitle, d.docName, d.recipient], dq)
+  );
   const allHearings = getAllHearings().filter((h) =>
     matchesAnyField([h.caseNo, h.hearingType, h.courtName, h.courtroom, h.matterTitle], dq)
   );
-  const recentAuditItems = state.auditLogs
-    .filter((log) => {
-      const meta = getAuditActionMeta(log.action);
-      return matchesAnyField([meta.label, log.action, log.target, log.actor, log.time], dq);
-    })
-    .slice(0, 6);
-  const unacked = getAllHearings().filter((h) => h.changeState !== "confirmed");
-  const activeCount = visibleMatters.filter((m) => m.status === "active").length;
-  const persona = getActivePersona();
+  const unackedHearings = allHearings.filter((h) => h.changeState !== "confirmed");
+  const confirmedHearings = allHearings.filter((h) => h.changeState === "confirmed");
+  const rightHearings =
+    hf === "unacked" ? unackedHearings : [...unackedHearings, ...confirmedHearings];
+
+  const allProgressEvents = getDashboardProgressEvents(dq);
+  const visibleProgress =
+    lf === "unread"
+      ? []
+      : lf === "all"
+      ? allProgressEvents
+      : allProgressEvents.filter((ev) => ev.cat === lf);
+  const showDeliveries = lf === "all" || lf === "unread" || lf === "service";
+
+  const leftTabs = [
+    { key: "all", label: "전체" },
+    { key: "unread", label: `미열람 송달${unreadDeliveries.length > 0 ? ` ${unreadDeliveries.length}` : ""}` },
+    { key: "brief", label: "서면" },
+    { key: "order", label: "명령·보정" },
+    { key: "service", label: "송달" },
+  ];
+
+  const hearingTabs = [
+    { key: "all", label: `전체 ${allHearings.length}` },
+    { key: "unacked", label: `확인 필요 ${unackedHearings.length}` },
+  ];
 
   return `
-      ${renderCourtSyncControlWidgetHtml(false)}
-
-      ${renderUnreadDeliveriesWidgetHtml(state.dashboardQuery)}
-
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p class="text-xs text-slate-400">${persona.role === "staff" ? "담당 배정 진행 사건" : "접근 가능 진행 사건"}</p>
-          <p class="mt-1 text-2xl font-bold tabular-nums text-white">${activeCount}건</p>
-          <p class="mt-1 text-[11px] text-emerald-400">${persona.role === "staff" ? "배정 변호사 사건만 자동 필터링" : "사건 단위 RLS 자동 필터링"}</p>
-        </div>
-        <div class="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <p class="text-xs text-amber-300">미확인(Ack 필요) 기일</p>
-          <p class="mt-1 text-2xl font-bold tabular-nums text-amber-300">${unacked.length}건</p>
-          <p class="mt-1 text-[11px] text-amber-200/70">D-3 미확인 시 파트너 에스컬레이션</p>
-        </div>
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p class="text-xs text-slate-400">암호화 보호 고객</p>
-          <p class="mt-1 text-2xl font-bold tabular-nums text-white">${state.clients.length}명</p>
-          <p class="mt-1 text-[11px] text-sky-400">AES-256-GCM + Blind Index</p>
-        </div>
-        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p class="text-xs text-slate-400">법원 동기화 상태</p>
-          <p class="mt-1 text-2xl font-bold text-emerald-400">${state.courtSync.isSyncing ? "진행중" : "정상"}</p>
-          <p class="mt-1 text-[11px] text-slate-400">최근: ${escapeHtml(formatRelTimePreview(state.courtSync.lastSyncAt))} (단축키 S)</p>
-        </div>
-      </div>
-
       ${
-        unacked.length > 0
-          ? `
-        <section class="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold text-amber-200">
-              ⚠ 법원 동기화 신규 · 변경 기일 (${unacked.length}건 확인 필요)
-            </h2>
-            <span class="text-[11px] text-amber-300/80">클릭 시 확인(Ack) 및 감사로그 기록을 체험할 수 있습니다</span>
-          </div>
-          <div class="space-y-2.5">
-            ${unacked
-              .map(
-                (h) => `
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-slate-950/80 px-4 py-3">
-                <div>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                      ${h.changeState === "updated" ? "기일 변경" : "신규 지정"}
-                    </span>
-                    <button type="button" onclick="openMatter('${h.matterId}')" class="text-left text-sm font-semibold text-white hover:underline">
-                      ${escapeHtml(h.caseNo)} · ${escapeHtml(h.hearingType)}
-                    </button>
-                  </div>
-                  <p class="mt-0.5 text-xs tabular-nums text-slate-400">
-                    ${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtName)} ${escapeHtml(h.courtroom)} · ${escapeHtml(h.note || "")}
-                  </p>
-                </div>
-                <button type="button" onclick="ackDemoHearing('${h.matterId}', '${h.id}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500">
-                  ✓ 확인(Ack)
-                </button>
+        cs.isSyncing
+          ? `<div class="rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5">
+              <div class="flex items-center justify-between text-[11px] text-indigo-200">
+                <span>담당 변호사 사건의 전자소송 기일·진행·송달 정보를 동기화 중...</span>
+                <span class="font-semibold tabular-nums">${cs.syncProgress}%</span>
               </div>
-            `
-              )
-              .join("")}
-          </div>
-        </section>`
-          : `
-        <div class="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-          ✓ 모든 신규·변경 기일이 확인(Ack)되었습니다.
-        </div>`
+              <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                <div class="h-full rounded-full bg-indigo-400 transition-all duration-200" style="width:${cs.syncProgress}%"></div>
+              </div>
+            </div>`
+          : ""
       }
 
-      <div class="grid gap-6 lg:grid-cols-2">
-        <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-          <div class="mb-4 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-white">다가오는 기일 타임라인</h2>
-            <button type="button" onclick="switchTab('matters')" class="text-xs text-emerald-400 hover:underline">사건 관리 →</button>
+      <div id="dash-split-container" class="lv-dash-split h-[calc(100vh-195px)] min-h-[420px]" style="--dash-left-pct: ${clampDashSplitPct(state.dashboardSplitPct)}%;">
+        <!-- Left resizable pane: Electronic Deliveries & Latest Court Progress (NO hearings — zero duplication) -->
+        <section data-dash-panel="left" class="lv-dash-split-left flex h-full min-h-0 min-w-0 flex-col rounded-xl border border-slate-800 bg-slate-900/60">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-2.5">
+            <div class="flex items-center gap-2">
+              <h2 class="text-xs sm:text-sm font-semibold text-white">전자송달 · 최신 진행내역</h2>
+              ${
+                unreadDeliveries.length > 0
+                  ? `<span class="rounded-full border border-rose-500/40 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold tabular-nums text-rose-200">미열람 송달 ${unreadDeliveries.length}건</span>`
+                  : `<span class="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">송달 확인 완료</span>`
+              }
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              ${leftTabs
+                .map(
+                  (t) => `<button type="button" data-dash-left-tab="${t.key}" onclick="setDashboardLeftFilter('${t.key}')" class="rounded-lg px-2 py-0.5 text-[11px] font-medium transition ${
+                    lf === t.key
+                      ? "bg-emerald-600 text-white"
+                      : "border border-slate-700/80 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white"
+                  }">${escapeHtml(t.label)}</button>`
+                )
+                .join("")}
+            </div>
           </div>
-          <div class="space-y-2.5">
+
+          <div data-scroll-key="dash-updates" class="custom-scroll flex-1 min-h-0 space-y-2 overflow-y-auto p-3">
             ${
-              allHearings.length === 0
-                ? `<p class="rounded-xl bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">검색 조건에 맞는 다가오는 기일이 없습니다.</p>`
-                : allHearings
-                    .map(
-                      (h) => `
-              <button type="button" onclick="openMatter('${h.matterId}')" class="block w-full rounded-xl border border-slate-800 bg-slate-950/75 p-3 text-left hover:border-slate-600">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-medium text-white">${highlightMatchHtml(h.caseNo, state.dashboardQuery)} · ${highlightMatchHtml(h.hearingType, state.dashboardQuery)}</span>
-                  <span class="text-xs font-medium tabular-nums text-sky-300">${formatKst(h.scheduledAt)}</span>
-                </div>
-                <p class="mt-1 text-xs text-slate-400">${highlightMatchHtml(h.courtName, state.dashboardQuery)} ${highlightMatchHtml(h.courtroom, state.dashboardQuery)} · ${highlightMatchHtml(h.matterTitle, state.dashboardQuery)}</p>
-              </button>
-            `
-                    )
-                    .join("")
+              showDeliveries && unreadDeliveries.length > 0
+                ? `<div class="space-y-1.5">
+                    <div class="flex items-center justify-between px-1">
+                      <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-300">${LV_ICONS.mailOpen}<span>미열람 전자송달 · 송달간주 카운트다운 (${unreadDeliveries.length}건)</span></span>
+                      <span class="text-[10px] text-rose-200/75">7일 경과 시 송달간주</span>
+                    </div>
+                    ${unreadDeliveries
+                      .map((d) => {
+                        const cd = formatDeemedCountdownPreview(d.deemedAt);
+                        return `
+                          <div onclick="openDetailModal('matter', '${d.matterId}')" role="button" tabindex="0" class="lv-interactive-item flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2">
+                            <div class="min-w-0 flex-1">
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${cd.cls}">${cd.label}</span>
+                                ${d.isPeremptory ? '<span class="rounded border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">불변기간</span>' : ""}
+                                <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(d.caseNo, dq)}</span>
+                                <span class="truncate text-xs font-semibold text-white">${highlightMatchHtml(d.docName, dq)}</span>
+                                ${renderCourtSyncItemChipHtml(d.matterId, d.lastSyncedAt || d.matterLastSyncedAt || d.sentAt, `송달 ${d.docName}`)}
+                              </div>
+                              <p class="mt-0.5 truncate text-[11px] tabular-nums text-slate-400">
+                                ${highlightMatchHtml(d.matterTitle, dq)} · 등재 ${formatKst(d.sentAt)}
+                              </p>
+                            </div>
+                            <button type="button" onclick="event.stopPropagation(); ackDemoDelivery('${d.matterId}', '${d.id}')" class="h-8 shrink-0 rounded-lg bg-rose-600 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-500">
+                              송달을 확인합니다
+                            </button>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>`
+                : ""
+            }
+
+            ${
+              lf === "unread"
+                ? unreadDeliveries.length === 0
+                  ? `<p class="rounded-lg border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">미열람 전자송달이 없습니다.</p>`
+                  : ""
+                : `<div class="space-y-1.5 ${showDeliveries && unreadDeliveries.length > 0 ? "pt-1" : ""}">
+                    <div class="flex items-center justify-between px-1">
+                      <span class="text-[11px] font-semibold text-slate-300">최신 법원 진행내역 (${visibleProgress.length}건)</span>
+                      <span class="text-[10px] text-slate-500">최신일자순</span>
+                    </div>
+                    ${
+                      visibleProgress.length === 0
+                        ? `<p class="rounded-lg border border-dashed border-slate-800 py-6 text-center text-xs text-slate-500">조건에 맞는 최신 진행내역이 없습니다.</p>`
+                        : visibleProgress
+                            .map((ev) => {
+                              const badgeCls =
+                                ev.cat === "order"
+                                  ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                                  : ev.cat === "service"
+                                  ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                                  : "border-sky-500/40 bg-sky-500/15 text-sky-200";
+                              const catLabel =
+                                ev.cat === "brief"
+                                  ? "서면제출"
+                                  : ev.cat === "order"
+                                  ? "명령·보정"
+                                  : ev.cat === "service"
+                                  ? "송달"
+                                  : "진행";
+                              return `
+                                <div onclick="openDetailModal('matter', '${ev.matterId}')" role="button" tabindex="0" class="lv-interactive-item flex cursor-pointer items-start justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-950/75 px-3 py-2 text-left">
+                                  <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                      <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badgeCls}">${catLabel}</span>
+                                      <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(ev.caseNo, dq)}</span>
+                                      <span class="truncate text-xs font-medium text-white">${highlightMatchHtml(ev.content, dq)}</span>
+                                      ${renderCourtSyncItemChipHtml(ev.matterId, ev.lastSyncedAt, ev.content)}
+                                    </div>
+                                    <p class="mt-0.5 truncate text-[11px] text-slate-400">
+                                      ${highlightMatchHtml(ev.matterTitle, dq)}${ev.actor ? ` · ${highlightMatchHtml(ev.actor, dq)}` : ""}${ev.result ? ` · ${highlightMatchHtml(ev.result, dq)}` : ""}
+                                    </p>
+                                  </div>
+                                  <span class="shrink-0 tabular-nums text-[10px] text-slate-500">${escapeHtml(ev.date)}</span>
+                                </div>
+                              `;
+                            })
+                            .join("")
+                    }
+                  </div>`
             }
           </div>
         </section>
 
-        <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-          <div class="mb-4 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-white">${persona.role === "staff" ? "최근 보안 · 활동 기록" : "최근 감사로그 (실시간 체험)"}</h2>
-            <button type="button" onclick="switchTab('security')" class="text-xs text-emerald-400 hover:underline">${persona.role === "staff" ? "내 권한 · 보안 현황 →" : "권한 매핑 · 보안 로그 →"}</button>
-          </div>
-          <div class="space-y-2">
-            ${
-              recentAuditItems.length === 0
-                ? `<p class="rounded-xl bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">검색 조건에 맞는 활동 기록이 없습니다.</p>`
-                : recentAuditItems
-                    .map((log) => {
-                      const meta = getAuditActionMeta(log.action);
-                      return `
-              <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-xs">
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}">${highlightMatchHtml(meta.label, state.dashboardQuery)}</span>
-                  <span class="truncate text-slate-300">${highlightMatchHtml(log.target, state.dashboardQuery)}</span>
-                </div>
-                <span class="shrink-0 text-[11px] text-slate-500">${highlightMatchHtml(log.actor, state.dashboardQuery)} · ${escapeHtml(log.time)}</span>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="대시보드 좌우 영역 너비 조정"
+          data-dash-splitter="1"
+          title="드래그하여 좌우 영역 너비 조정 · 더블클릭 시 50:50 복원"
+          onmousedown="startDashSplitResize(event)"
+          ondblclick="resetDashSplitWidth(event)"
+          class="lv-dash-splitter"
+        >
+          <span class="lv-dash-splitter-bar"></span>
+        </div>
+
+        <!-- Right resizable pane: Single Unified Hearing Schedule (Unacked Pinned First + All Upcoming) -->
+        <section data-dash-panel="right" class="lv-dash-split-right flex h-full min-h-0 min-w-0 flex-col rounded-xl border border-slate-800 bg-slate-900/60">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-2.5">
+            <div class="flex items-center gap-2">
+              <h2 class="text-xs sm:text-sm font-semibold text-white">다가오는 기일</h2>
+              <div class="flex items-center gap-1">
+                ${hearingTabs
+                  .map(
+                    (t) => `<button type="button" data-dash-hearing-tab="${t.key}" onclick="setDashboardHearingFilter('${t.key}')" class="rounded-lg px-2 py-0.5 text-[11px] font-medium tabular-nums transition ${
+                      hf === t.key
+                        ? t.key === "unacked"
+                          ? "bg-amber-600 text-white"
+                          : "bg-emerald-600 text-white"
+                        : "border border-slate-700/80 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white"
+                    }">${escapeHtml(t.label)}</button>`
+                  )
+                  .join("")}
               </div>
-            `;
+            </div>
+            <button type="button" onclick="switchTab('matters')" class="text-xs font-medium text-emerald-400 hover:underline">사건 관리 →</button>
+          </div>
+
+          <div data-scroll-key="dash-hearings" class="custom-scroll flex-1 min-h-0 space-y-2 overflow-y-auto p-3">
+            ${
+              rightHearings.length === 0
+                ? `<p class="rounded-lg border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">${hf === "unacked" ? "확인이 필요한 신규·변경 기일이 없습니다." : "검색 조건에 맞는 다가오는 기일이 없습니다."}</p>`
+                : rightHearings
+                    .map((h) => {
+                      const hb = formatHearingBadge(h.scheduledAt);
+                      const isUnacked = h.changeState !== "confirmed";
+                      const isFirstUnacked =
+                        isUnacked && unackedHearings[0] && unackedHearings[0].id === h.id;
+                      return `
+                        <div onclick="openDetailModal('matter', '${h.matterId}')" role="button" tabindex="0" class="lv-interactive-item flex cursor-pointer flex-col gap-1.5 rounded-lg border p-2.5 text-left ${
+                          isUnacked
+                            ? "border-amber-500/45 border-l-4 border-l-amber-500 bg-amber-500/10"
+                            : "border-slate-800 bg-slate-950/75"
+                        }">
+                          <div class="flex flex-wrap items-center justify-between gap-1.5">
+                            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                              ${
+                                isUnacked
+                                  ? `<span class="rounded border border-amber-500/40 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">${h.changeState === "updated" ? "기일 변경" : "신규 지정"}</span>`
+                                  : ""
+                              }
+                              ${
+                                hb
+                                  ? `<span class="rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                                      hb.urgent ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+                                    }">${hb.dLabel}</span>`
+                                  : ""
+                              }
+                              <span class="text-xs font-semibold tabular-nums text-white">${escapeHtml(formatHearingTitleDate(h.scheduledAt))}</span>
+                              <span class="text-xs font-semibold text-slate-400">·</span>
+                              <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(h.caseNo, dq)}</span>
+                              <span class="truncate text-xs font-semibold text-white">${highlightMatchHtml(h.hearingType, dq)}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                              ${renderCourtSyncItemChipHtml(h.matterId, h.lastSyncedAt || h.matterLastSyncedAt, h.hearingType)}
+                            </div>
+                          </div>
+                          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                            <span class="truncate">${highlightMatchHtml(h.courtName, dq)} ${highlightMatchHtml(h.courtroom, dq)} · ${highlightMatchHtml(h.matterTitle, dq)}${h.note ? ` · ${escapeHtml(h.note)}` : ""}</span>
+                            ${
+                              isUnacked
+                                ? `<button type="button" onclick="event.stopPropagation(); ackDemoHearing('${h.matterId}', '${h.id}')" class="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-500"><span>기일을 확인합니다</span>${isFirstUnacked ? '<kbd class="lv-kbd">A</kbd>' : ""}</button>`
+                                : ""
+                            }
+                          </div>
+                        </div>
+                      `;
                     })
                     .join("")
             }
           </div>
         </section>
-      </div>
-
-      ${renderCourtActivityFeedWidgetHtml(state.dashboardQuery)}`;
+      </div>`;
 }
 
 function patchDashboardResults() {
-  const wrap = document.getElementById("dashboard-results-container");
-  if (wrap) wrap.innerHTML = renderDashboardBodyHtml();
-  const clearBtn = document.getElementById("dashboard-search-clear");
-  const kbd = document.getElementById("dashboard-search-kbd");
-  const hasQ = Boolean(state.dashboardQuery);
-  if (clearBtn) clearBtn.classList.toggle("hidden", !hasQ);
-  if (kbd) kbd.classList.toggle("hidden", hasQ);
+  preserveScrollPositions(() => {
+    const wrap = document.getElementById("dashboard-results-container");
+    if (wrap) wrap.innerHTML = renderDashboardBodyHtml();
+
+    const visibleMatters = getVisibleMatters();
+    const activeCount = visibleMatters.filter((m) => m.status === "active").length;
+    const unackedCount = getAllHearings().filter((h) => h.changeState !== "confirmed").length;
+    const unreadCount = getAllUnreadDeliveries().length;
+
+    const pActive = document.getElementById("dash-pill-active");
+    if (pActive) pActive.textContent = `진행 사건 ${activeCount}건`;
+    const pUnacked = document.getElementById("dash-pill-unacked");
+    if (pUnacked) pUnacked.textContent = `확인 필요 ${unackedCount}건`;
+    const pUnread = document.getElementById("dash-pill-unread");
+    if (pUnread) pUnread.textContent = `미열람 송달 ${unreadCount}건`;
+    const pSync = document.getElementById("dash-pill-sync");
+    if (pSync) pSync.textContent = `최근 동기화 ${formatSyncChipTime(state.courtSync.lastSyncAt)}`;
+
+    document.querySelectorAll("[data-dash-provider]").forEach((btn) => {
+      const active = btn.getAttribute("data-dash-provider") === state.courtSync.provider;
+      btn.className = `h-7 rounded-md px-2 text-[11px] font-medium transition ${
+        active ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+      }`;
+    });
+
+    const syncBtn = document.getElementById("btn-court-sync-all");
+    if (syncBtn) {
+      syncBtn.disabled = Boolean(state.courtSync.isSyncing);
+      const labelSpan = syncBtn.querySelector("[data-sync-label]");
+      const iconSpan = syncBtn.querySelector("[data-sync-icon]");
+      if (labelSpan) labelSpan.textContent = state.courtSync.isSyncing ? "동기화 중..." : "전자소송 동기화";
+      if (iconSpan) iconSpan.className = state.courtSync.isSyncing ? "animate-spin inline-block" : "";
+    }
+
+    const clearBtn = document.getElementById("dashboard-search-clear");
+    const kbd = document.getElementById("dashboard-search-kbd");
+    const hasQ = Boolean(state.dashboardQuery);
+    if (clearBtn) clearBtn.classList.toggle("hidden", !hasQ);
+    if (kbd) kbd.classList.toggle("hidden", hasQ);
+  });
 }
 
 function renderDashboard() {
   const visibleMatters = getVisibleMatters();
-  const persona = getActivePersona();
-  const roleMeta = SECURITY_ROLE_META[persona.role] || SECURITY_ROLE_META.staff;
-  const assignedNames =
-    persona.role === "staff" ? getAssignedLawyerNames(persona.id) : [];
-  const staffSubtitle =
-    persona.role === "staff"
-      ? `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 배정 담당변호사: <strong class="text-slate-200">${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}</strong> · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`
-      : `현재 접속: <strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 열람 가능 사건 ${visibleMatters.length}/${state.matters.length}건`;
+  const activeCount = visibleMatters.filter((m) => m.status === "active").length;
+  const unackedCount = getAllHearings().filter((h) => h.changeState !== "confirmed").length;
+  const unreadCount = getAllUnreadDeliveries().length;
+  const cs = state.courtSync;
+  const providers = [
+    { id: "mock", label: "Mock" },
+    { id: "codef", label: "CODEF" },
+    { id: "hyphen", label: "Hyphen" },
+  ];
 
   return `
-    <div class="space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold text-white">오늘의 기일 &amp; 사건 현황</h1>
-          <p class="text-xs text-slate-400">
-            ${staffSubtitle}
-          </p>
-        </div>
+    <div class="space-y-2.5">
+      <!-- Compact 1-row Top Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2">
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="openSearchModal()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-500">
-            <span>통합검색</span>
-            <kbd class="lv-kbd">⌘K</kbd>
+          <h1 class="text-sm sm:text-base font-bold text-white">오늘의 최신 법원 변동 &amp; 기일</h1>
+          <div class="flex flex-wrap items-center gap-1 text-[11px] tabular-nums">
+            <span id="dash-pill-active" class="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-medium text-slate-200">진행 사건 ${activeCount}건</span>
+            <span id="dash-pill-unacked" class="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">확인 필요 ${unackedCount}건</span>
+            <span id="dash-pill-unread" class="rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-200">미열람 송달 ${unreadCount}건</span>
+            <span id="dash-pill-sync" class="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300">최근 동기화 ${escapeHtml(formatSyncChipTime(cs.lastSyncAt))}</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex h-8 w-52 sm:w-64 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 focus-within:border-emerald-500">
+            ${LV_ICONS.search}
+            <input
+              id="dashboard-quick-search"
+              type="text"
+              value="${escapeHtml(state.dashboardQuery)}"
+              oninput="setDashboardQuery(this.value)"
+              placeholder="사건번호·기일·초성 검색..."
+              class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+            />
+            <button type="button" id="dashboard-search-clear" onclick="setDashboardQuery('', true)" class="${state.dashboardQuery ? "" : "hidden "}rounded px-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+            <kbd id="dashboard-search-kbd" class="lv-kbd ${state.dashboardQuery ? "hidden" : ""}">/</kbd>
+          </div>
+
+          <div class="inline-flex h-8 items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+            ${providers
+              .map(
+                (p) => `<button type="button" data-dash-provider="${p.id}" onclick="setCourtProviderMode('${p.id}')" class="h-7 rounded-md px-2 text-[11px] font-medium transition ${
+                  cs.provider === p.id ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+                }">${p.label}</button>`
+              )
+              .join("")}
+          </div>
+
+          <button type="button" id="btn-court-sync-all" onclick="runCourtSyncAll()" ${cs.isSyncing ? "disabled" : ""} class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60">
+            <span data-sync-icon class="${cs.isSyncing ? "animate-spin inline-block" : ""}">↻</span>
+            <span data-sync-label>${cs.isSyncing ? "동기화 중..." : "전자소송 동기화"}</span>
           </button>
-          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            <span>+ 빠른 사건 등록</span>
+
+          <button type="button" onclick="openIntakeModal()" class="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500">
+            <span>+ 사건등록</span>
             <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 focus-within:border-emerald-500">
-        <span class="text-xs text-emerald-400">🔍</span>
-        <input
-          id="dashboard-quick-search"
-          type="text"
-          value="${escapeHtml(state.dashboardQuery)}"
-          oninput="setDashboardQuery(this.value)"
-          placeholder="대시보드 내 검색 (단축키 /): 사건번호, 기일명, 법원, 당사자 초성(ㅎㄱㄷ) 입력 시 매칭 하이라이트..."
-          class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
-        />
-        <button type="button" id="dashboard-search-clear" onclick="setDashboardQuery('', true)" class="${state.dashboardQuery ? "" : "hidden "}rounded px-2 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white">지우기</button>
-        <kbd id="dashboard-search-kbd" class="lv-kbd ${state.dashboardQuery ? "hidden" : ""}">/</kbd>
-      </div>
-
-      <div id="dashboard-results-container" class="space-y-6">
+      <div id="dashboard-results-container" class="space-y-2.5">
         ${renderDashboardBodyHtml()}
       </div>
     </div>
@@ -1907,10 +2802,14 @@ function renderDashboard() {
 // ==========================================
 // Zero-Latency Lawtop 25-Col Matters Workspace (Excel Mode + Column Filters + Modal)
 // ==========================================
-function renderFilterThHtml(tableKind, colKey, label, filtersMap, sortState) {
+function renderFilterThHtml(tableKind, colKey, label, filtersMap, sortState, customTitle = "") {
   const isFiltered = Array.isArray(filtersMap[colKey]);
   const isSorted = sortState && sortState.key === colKey;
   const sortIcon = isSorted ? (sortState.dir === "asc" ? " ▲" : " ▼") : "";
+  const isResizable = tableKind === "matters" || tableKind === "clients";
+  const tooltip = customTitle
+    ? `${customTitle} 열 필터 / 정렬 (드래그 시 순서 변경)`
+    : `${label} 열 필터 / 정렬 (드래그 시 순서 변경)`;
   return `
     <th
       draggable="true"
@@ -1922,23 +2821,35 @@ function renderFilterThHtml(tableKind, colKey, label, filtersMap, sortState) {
       ondragend="handleColDragEnd(event)"
       class="group select-none px-2 py-2.5 text-left transition-colors"
     >
-      <div class="inline-flex items-center gap-0.5">
-        <span class="cursor-grab text-[11px] text-slate-600 group-hover:text-slate-400 active:cursor-grabbing" title="드래그하여 열 순서 변경 (자동 저장)">⋮⋮</span>
+      <div class="flex min-w-0 items-center gap-0.5 pr-1.5">
+        <span class="shrink-0 cursor-grab text-[11px] text-slate-400 group-hover:text-slate-200 active:cursor-grabbing" title="드래그하여 열 순서 변경 (자동 저장)">⋮⋮</span>
         <button
           type="button"
           data-col-filter-btn="${tableKind}:${colKey}"
           onclick="openColFilterPopover(event, '${tableKind}', '${colKey}')"
-          class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition ${
+          class="inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition ${
             isFiltered || isSorted
               ? "bg-emerald-500/20 text-emerald-300"
               : "text-slate-300 hover:bg-slate-800 hover:text-white"
           }"
-          title="${escapeHtml(label)} 열 필터 / 정렬 (드래그 시 순서 변경)"
+          title="${escapeHtml(tooltip)}"
         >
-          <span>${escapeHtml(label)}${sortIcon}</span>
-          <span class="${isFiltered ? "text-emerald-300" : "opacity-45"} text-[10px]">▼</span>
+          <span class="truncate">${escapeHtml(label)}${sortIcon}</span>
+          <span class="${isFiltered ? "text-emerald-300" : "opacity-45"} shrink-0 text-[10px]">▼</span>
         </button>
       </div>
+      ${
+        isResizable
+          ? `<span
+              class="lv-col-resizer"
+              data-resize-col="${tableKind}:${colKey}"
+              title="드래그하여 열 폭 조정 · 더블클릭 시 기본 폭 복원"
+              onmousedown="startColResize(event, '${tableKind}', '${colKey}')"
+              ondblclick="resetSingleColWidth(event, '${tableKind}', '${colKey}')"
+              onclick="event.stopPropagation()"
+            ></span>`
+          : ""
+      }
     </th>
   `;
 }
@@ -2010,7 +2921,7 @@ function renderInlineNewMatterCellHtml(colKey) {
     case "opponent":
       return `<td class="px-2.5 py-2"><input id="nm-opp" type="text" placeholder="상대방" class="w-full min-w-[100px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
     case "court":
-      return `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="기관 / 부서" class="w-full min-w-[130px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
+      return `<td class="px-2.5 py-2"><input id="nm-court" type="text" placeholder="법원·공소청 등 / 담당부·담당자" class="w-full min-w-[150px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
     case "hearing":
       return `<td class="px-2.5 py-2 text-[11px] text-slate-400">추가 후 입력</td>`;
     case "courtSync":
@@ -2021,15 +2932,16 @@ function renderInlineNewMatterCellHtml(colKey) {
           <select id="nm-subcat" class="rounded border border-emerald-600/60 bg-slate-950 px-1.5 py-1 text-xs text-white">
             ${["민사", "상사", "형사", "가사", "행정", "기타"].map((sc) => `<option value="${sc}">${sc}</option>`).join("")}
           </select>
-          <label class="flex items-center gap-1 text-[11px] text-slate-200">
-            <input id="nm-elec" type="checkbox" checked /> ELEC
-          </label>
+          <select id="nm-elec" class="rounded border border-emerald-600/60 bg-slate-950 px-1.5 py-1 text-xs text-white">
+            <option value="elec" selected>전자소송</option>
+            <option value="paper">종이소송</option>
+          </select>
         </div>
       </td>`;
     case "lawyers":
       return `<td class="px-2.5 py-2"><input id="nm-lawyers" type="text" placeholder="수임 / 수행" class="w-full min-w-[110px] rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
     case "managementNo":
-      return `<td class="px-2.5 py-2"><input id="nm-mgmt" type="text" placeholder="LV-2026-..." class="w-28 rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 font-mono text-xs text-white outline-none" /></td>`;
+      return `<td class="px-2.5 py-2"><span class="inline-block rounded border border-slate-700/70 bg-slate-800/80 px-2 py-1 font-mono text-[11px] text-slate-400" title="등록 시 시스템이 자동 부여합니다">자동 부여</span></td>`;
     case "retainedOn":
       return `<td class="px-2.5 py-2"><input id="nm-retained" type="date" class="rounded border border-emerald-600/60 bg-slate-950 px-2 py-1 text-xs text-white outline-none" /></td>`;
     default:
@@ -2047,16 +2959,18 @@ function renderMatterCellHtml(m, colKey, edit) {
   const unacked = m.hearings.filter((h) => h.changeState !== "confirmed").length;
 
   switch (colKey) {
-    case "caseNo":
+    case "caseNo": {
+      const bellSvg = `<svg class="h-2.5 w-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
       return `<td class="px-3 py-2">${
         edit
           ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
-          : `<div class="max-w-[230px] truncate">
+          : `<div class="w-full min-w-0 truncate">
               <span class="font-mono font-semibold tabular-nums text-emerald-300">${highlightMatchHtml(m.caseNo, q)}</span>
-              ${unacked > 0 ? `<span class="ml-1 rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-semibold text-amber-300">Ack ${unacked}</span>` : ""}
+              ${unacked > 0 ? `<span class="lv-attn-badge ml-1 inline-flex items-center gap-0.5 rounded-full px-1 text-[9px] font-bold leading-none tabular-nums align-middle" title="확인 필요한 신규·변경 기일 ${unacked}건">${bellSvg}${unacked}</span>` : ""}
               <p class="truncate text-slate-200">${highlightMatchHtml(m.title, q)}</p>
             </div>`
       }</td>`;
+    }
     case "client":
       return `<td class="px-3 py-2">${
         edit
@@ -2070,21 +2984,53 @@ function renderMatterCellHtml(m, colKey, edit) {
               "의뢰인 / 지위"
             )
           : clientP
-          ? `<span class="font-medium text-white">${highlightMatchHtml(clientP.name, q)}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${highlightMatchHtml(clientP.position || m.clientPosition || "", q)}</span>`
+          ? `<button type="button" onclick="event.stopPropagation(); openPartyModal(decodeURIComponent('${encArg(clientP.name)}'), decodeURIComponent('${encArg(clientP.position || m.clientPosition || "")}'), '의뢰인', '${m.id}')" class="inline-flex items-center gap-1 text-left hover:underline"><span class="font-medium text-white hover:text-emerald-300">${highlightMatchHtml(clientP.name, q)}</span><span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">${highlightMatchHtml(clientP.position || m.clientPosition || "", q)}</span></button>`
           : '<span class="text-slate-500">-</span>'
       }</td>`;
     case "opponent":
       return `<td class="px-3 py-2 text-slate-300">${
         edit
           ? renderExcelSingleHtml(m.id, "opponent", oppText, "상대방")
-          : highlightMatchHtml(oppText || "-", q)
+          : oppP.length > 0
+          ? oppP
+              .map(
+                (op) => `<button type="button" onclick="event.stopPropagation(); openPartyModal(decodeURIComponent('${encArg(op.name)}'), decodeURIComponent('${encArg(op.position || "상대방")}'), '상대방', '${m.id}')" class="mr-1.5 inline-block text-left hover:text-emerald-300 hover:underline">${highlightMatchHtml(op.name, q)}</button>`
+              )
+              .join("")
+          : '<span class="text-slate-500">-</span>'
       }</td>`;
-    case "court":
+    case "court": {
+      const instTags = parseMultiTags(m.courtName);
+      const deptTags = parseMultiTags(m.courtDepartment);
       return `<td class="px-3 py-2 text-slate-300">${
         edit
-          ? renderExcelPairHtml(m.id, "court", m.courtName || "", m.courtDepartment || "", "계속기관", "계속부서", "기관 / 부서")
-          : highlightMatchHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "-", q)
+          ? renderExcelPairHtml(
+              m.id,
+              "court",
+              m.courtName || "",
+              m.courtDepartment || "",
+              "법원·공소청·경찰 등 (쉼표 복수)",
+              "담당부·재판장·주임검사·수사관 등",
+              "기관1, 기관2 / 담당부, 주심판사"
+            )
+          : instTags.length === 0 && deptTags.length === 0
+          ? '<span class="text-slate-500">-</span>'
+          : `<div class="flex flex-wrap items-center gap-1 whitespace-normal">
+              ${instTags
+                .map(
+                  (t) =>
+                    `<span class="rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-200">${highlightMatchHtml(t, q)}</span>`
+                )
+                .join("")}
+              ${deptTags
+                .map(
+                  (t) =>
+                    `<span class="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300">${highlightMatchHtml(t, q)}</span>`
+                )
+                .join("")}
+            </div>`
       }</td>`;
+    }
     case "hearing":
       return `<td class="px-3 py-2 tabular-nums">${
         edit
@@ -2104,17 +3050,11 @@ function renderMatterCellHtml(m, colKey, edit) {
           : '<span class="text-slate-500">-</span>'
       }</td>`;
     case "courtSync": {
-      const rel = formatRelTimePreview(m.lastCourtSyncedAt);
       const unreadCnt = (m.deliveries || []).filter((d) => d.isUnread).length;
       return `<td class="px-3 py-2" onclick="event.stopPropagation()">
         <div class="flex items-center gap-1.5">
-          <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-            m.lastCourtSyncedAt
-              ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-              : "border-slate-700 bg-slate-800 text-slate-400"
-          }">${escapeHtml(rel)}</span>
-          ${unreadCnt > 0 ? `<span class="rounded bg-rose-500/20 px-1 py-0.5 text-[10px] font-semibold text-rose-200">미열람 ${unreadCnt}</span>` : ""}
-          <button type="button" onclick="simulateCourtSync('${m.id}')" title="이 사건 지금 법원 동기화" class="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-emerald-500 hover:text-emerald-300">↻</button>
+          ${renderCourtSyncItemChipHtml(m.id, m.lastCourtSyncedAt, `${m.caseNo} 전자소송`)}
+          ${unreadCnt > 0 ? `<span class="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">미열람 ${unreadCnt}</span>` : ""}
         </div>
       </td>`;
     }
@@ -2127,12 +3067,16 @@ function renderMatterCellHtml(m, colKey, edit) {
                   .map((sc) => `<option value="${sc}" ${m.subCategory === sc ? "selected" : ""}>${sc}</option>`)
                   .join("")}
               </select>
-              <label class="flex cursor-pointer items-center gap-1 text-[11px] text-slate-300">
-                <input type="checkbox" ${m.isElectronic ? "checked" : ""} onchange="commitMatterElec('${m.id}', this.checked)" class="accent-emerald-500" />
-                ELEC
-              </label>
+              <select onchange="commitMatterElec('${m.id}', this.value === 'elec')" class="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-white">
+                <option value="elec" ${m.isElectronic ? "selected" : ""}>전자소송</option>
+                <option value="paper" ${!m.isElectronic ? "selected" : ""}>종이소송</option>
+              </select>
             </div>`
-          : `${m.isElectronic ? '<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${highlightMatchHtml(m.subCategory, q)}</span>`
+          : `${
+              m.isElectronic
+                ? `<span class="mr-1 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">${highlightMatchHtml("전자소송", q)}</span>`
+                : `<span class="mr-1 rounded border border-slate-700/70 bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">${highlightMatchHtml("종이소송", q)}</span>`
+            }<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${highlightMatchHtml(m.subCategory, q)}</span>`
       }</td>`;
     case "lawyers":
       return `<td class="px-3 py-2 text-slate-300">${
@@ -2141,11 +3085,7 @@ function renderMatterCellHtml(m, colKey, edit) {
           : `${highlightMatchHtml(m.retainingLawyer || "-", q)} / ${highlightMatchHtml(m.handlingLawyer || "-", q)}`
       }</td>`;
     case "managementNo":
-      return `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
-        edit
-          ? renderExcelSingleHtml(m.id, "managementNo", m.managementNo || "", "관리번호", "text", true)
-          : highlightMatchHtml(m.managementNo || "-", q)
-      }</td>`;
+      return `<td class="px-3 py-2 font-mono tabular-nums text-slate-400"><span title="시스템 자동 부여 (수정 불가)">${highlightMatchHtml(m.managementNo || "-", q)}</span></td>`;
     case "retainedOn":
       return `<td class="px-3 py-2 tabular-nums text-slate-400">${
         edit
@@ -2164,17 +3104,13 @@ function renderMatterCellHtml(m, colKey, edit) {
           ? renderExcelSingleHtml(m.id, "assignedDepartment", m.assignedDepartment || "", "담당부서")
           : highlightMatchHtml(m.assignedDepartment || "-", q)
       }</td>`;
-    case "externalKey":
-      return `<td class="px-3 py-2 font-mono tabular-nums text-slate-400">${
-        edit
-          ? renderExcelSingleHtml(m.id, "externalKey", m.externalKey || "", "키값", "text", true)
-          : highlightMatchHtml(m.externalKey || "-", q)
-      }</td>`;
     case "relatedCaseNo":
       return `<td class="px-3 py-2 font-mono text-slate-400">${
         edit
           ? renderExcelSingleHtml(m.id, "relatedCaseNo", m.relatedCaseNo || "", "관련사건", "text", true)
-          : highlightMatchHtml(m.relatedCaseNo || "-", q)
+          : m.relatedCaseNo
+          ? `<button type="button" onclick="event.stopPropagation(); openMatterByRef(decodeURIComponent('${encArg(m.relatedCaseNo)}'))" class="font-mono text-emerald-300 hover:underline">${highlightMatchHtml(m.relatedCaseNo, q)}</button>`
+          : "-"
       }</td>`;
     case "resultNote":
       return `<td class="px-3 py-2 text-slate-400">${
@@ -2212,10 +3148,25 @@ function renderMattersTableHtml(filtered) {
     `;
   }
 
+  const totalWidth =
+    36 +
+    visCols.reduce((sum, col) => sum + getColWidth("matters", col.key), 0) +
+    (state.matterEditMode ? 128 : 0);
+
   return `
-    <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
-      <div class="custom-scroll max-h-[70vh] overflow-auto">
-        <table class="w-full whitespace-nowrap text-left text-xs">
+    <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
+      <div data-scroll-key="matters-table" class="custom-scroll h-[calc(100vh-210px)] min-h-[420px] overflow-auto">
+        <table class="lv-resizable-table whitespace-nowrap text-left text-xs" style="width: ${totalWidth}px; min-width: 100%;">
+          <colgroup>
+            <col style="width: 36px" />
+            ${visCols
+              .map(
+                (col) =>
+                  `<col data-col-key="${col.key}" style="width: ${getColWidth("matters", col.key)}px" />`
+              )
+              .join("")}
+            ${state.matterEditMode ? '<col style="width: 128px" />' : ""}
+          </colgroup>
           <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
             <tr>
               <th class="w-8 px-2.5 py-2.5 text-center">
@@ -2234,7 +3185,8 @@ function renderMattersTableHtml(filtered) {
                     col.key,
                     col.label,
                     state.matterColFilters,
-                    state.matterColSort
+                    state.matterColSort,
+                    col.title || ""
                   )
                 )
                 .join("")}
@@ -2258,7 +3210,7 @@ function renderMattersTableHtml(filtered) {
             }
             ${filtered
               .map((m, idx) => {
-                const isSelected = state.detailModal?.kind === "matter" && state.detailModal.id === m.id;
+                const isSelected = state.detailModalStack.some((x) => x.kind === "matter" && x.id === m.id);
                 const isKbFocused = !state.matterEditMode && state.focusedMatterRowIdx === idx;
                 const edit = state.matterEditMode;
                 const confirmingDel = state.matterConfirmDeleteId === m.id;
@@ -2266,6 +3218,7 @@ function renderMattersTableHtml(filtered) {
                 return `
                   <tr
                     ${edit ? "" : `data-matter-row="${m.id}"`}
+                    ${isKbFocused ? 'data-kb-focused="true"' : ""}
                     class="${
                       edit
                         ? "hover:bg-slate-800/35"
@@ -2295,8 +3248,8 @@ function renderMattersTableHtml(filtered) {
                               <button type="button" onclick="openDetailModal('matter', '${m.id}')" class="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
                               ${
                                 confirmingDel
-                                  ? `<button type="button" onclick="confirmDeleteMatter('${m.id}')" class="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-500">확인</button>
-                                     <button type="button" onclick="cancelDeleteMatter()" class="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300">취소</button>`
+                                  ? `<button type="button" onclick="confirmDeleteMatter('${m.id}')" class="rounded-lg bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-500">삭제합니다</button>
+                                     <button type="button" onclick="cancelDeleteMatter()" class="rounded-lg border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300">취소</button>`
                                   : `<button type="button" onclick="askDeleteMatter('${m.id}')" class="rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
                               }
                             </div>
@@ -2315,19 +3268,24 @@ function renderMattersTableHtml(filtered) {
 }
 
 function patchMattersSyncWidget() {
-  const slot = document.getElementById("matters-sync-widget-slot");
-  if (slot) slot.innerHTML = renderCourtSyncControlWidgetHtml(true);
+  preserveScrollPositions(() => {
+    const slot = document.getElementById("matters-sync-widget-slot");
+    if (slot) slot.innerHTML = renderCourtSyncControlWidgetHtml(true);
+  });
 }
 
 function patchMattersWorkspace() {
-  const filtered = getFilteredMatters();
-  const visibleCount = getVisibleMatters().length;
-  const countBadge = document.getElementById("matters-count-badge");
-  if (countBadge) countBadge.textContent = `${filtered.length} / ${visibleCount}건`;
+  preserveScrollPositions(() => {
+    const filtered = getFilteredMatters();
+    const visibleCount = getVisibleMatters().length;
+    const countBadge = document.getElementById("matters-count-badge");
+    if (countBadge) countBadge.textContent = `${filtered.length} / ${visibleCount}건`;
 
-  const tableWrap = document.getElementById("matters-table-container");
-  if (!tableWrap) return;
-  tableWrap.innerHTML = renderMattersTableHtml(filtered);
+    const tableWrap = document.getElementById("matters-table-container");
+    if (!tableWrap) return;
+    tableWrap.innerHTML = renderMattersTableHtml(filtered);
+    if (typeof enhanceCustomDropdowns === "function") enhanceCustomDropdowns(tableWrap);
+  });
 }
 
 function renderMatters() {
@@ -2342,37 +3300,34 @@ function renderMatters() {
     { key: "active", label: "진행중" },
     { key: "this_week", label: "이번주 기일" },
     { key: "unacked", label: "미확인 기일" },
-    { key: "elec", label: "ELEC 전자" },
+    { key: "elec", label: "전자소송" },
+    { key: "paper", label: "종이소송" },
   ];
   const activeColFilterCount = Object.values(state.matterColFilters).filter(Array.isArray).length;
 
   return `
-    <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-xl font-bold text-white">사건 관리</h1>
-            <span id="matters-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300"></span>
-          </div>
-          <p class="mt-0.5 text-xs text-slate-400">
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold text-white">사건 관리</h1>
+          <span id="matters-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300"></span>
+          <span class="hidden text-xs text-slate-400 sm:inline">
             ${
               persona.role === "staff"
-                ? `<strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)} · 배정: ${escapeHtml(assignedNames.length ? assignedNames.join(", ") : "없음")}) · 미배정 사건 자동 숨김`
-                : `<strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) 권한`
-            } · 열 제목 클릭 필터 · 보기/편집 · 행 클릭 시 상세 모달
-          </p>
+                ? `<strong class="text-emerald-300">${escapeHtml(persona.name)}</strong> · 담당: ${escapeHtml(assignedNames.length ? assignedNames.join(" · ") : "없음")}`
+                : persona.role === "owner"
+                  ? `<strong class="text-slate-200">${escapeHtml(persona.name)}</strong> · 전체 사건`
+                  : `<strong class="text-slate-200">${escapeHtml(persona.name)}</strong> · 본인 사건`
+            }
+          </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
-            <button type="button" onclick="setMatterEditMode(false)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${!state.matterEditMode ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
-              <span>👁 보기 모드</span>
-            </button>
-            <button type="button" onclick="setMatterEditMode(true)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${state.matterEditMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
-              <span>✎ 편집 모드</span>
-              <kbd class="lv-kbd opacity-75">E</kbd>
-            </button>
-          </div>
-          <button type="button" onclick="openIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${renderEditModeSwitchHtml(
+            state.matterEditMode,
+            "setMatterEditMode(!state.matterEditMode)",
+            "사건 관리 편집모드 전환"
+          )}
+          <button type="button" onclick="openIntakeModal()" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500">
             <span>+ 빠른 사건 등록</span>
             <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
@@ -2384,34 +3339,34 @@ function renderMatters() {
       </div>
 
       <!-- Fixed Search & Filter Toolbar -->
-      <div class="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex min-w-[260px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 focus-within:border-emerald-500">
-            <span class="text-emerald-400 text-xs">🔍</span>
+      <div class="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex h-8 min-w-[240px] flex-1 items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 focus-within:border-emerald-500">
+            ${LV_ICONS.search}
             <input
               id="matters-quick-search"
               type="text"
               value="${escapeHtml(state.matterQuery)}"
-              placeholder="0ms 즉시 검색: 사건번호, 의뢰인·상대방, 초성(ㅎㄱㄷ), 법원/부서, 수임·수행·보조, 관리번호(LV-2026)"
+              placeholder="0ms 즉시 검색: 사건번호, 의뢰인·상대방, 초성(ㅎㄱㄷ), 기관/담당부, 수임·수행·보조, 관리번호"
               class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
             />
           </div>
 
-          <select id="matters-subcat-select" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-200 outline-none">
+          <select id="matters-subcat-select" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 outline-none">
             <option value="all">소분류 전체</option>
             ${["민사", "상사", "형사", "가사", "행정", "기타"]
               .map((sc) => `<option value="${sc}" ${state.matterSubCat === sc ? "selected" : ""}>${sc}</option>`)
               .join("")}
           </select>
 
-          <select id="matters-lawyer-select" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-200 outline-none">
+          <select id="matters-lawyer-select" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 outline-none">
             <option value="all">수행변호사 전체</option>
             ${lawyers
               .map((l) => `<option value="${escapeHtml(l)}" ${state.matterLawyer === l ? "selected" : ""}>${escapeHtml(l)}</option>`)
               .join("")}
           </select>
 
-          <select id="matters-sort-select" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-200 outline-none">
+          <select id="matters-sort-select" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 outline-none">
             <option value="hearing" ${state.matterSort === "hearing" ? "selected" : ""}>기일 임박순</option>
             <option value="retained" ${state.matterSort === "retained" ? "selected" : ""}>수임일 최신순</option>
             <option value="caseNo" ${state.matterSort === "caseNo" ? "selected" : ""}>사건번호순</option>
@@ -2419,11 +3374,11 @@ function renderMatters() {
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1">
             ${filters
               .map(
                 (f) => `
-              <button type="button" onclick="setMatterFilter('${f.key}')" class="rounded-lg px-2.5 py-1 text-xs font-medium ${
+              <button type="button" onclick="setMatterFilter('${f.key}')" class="h-8 rounded-lg px-2.5 text-xs font-medium ${
                 state.matterFilter === f.key
                   ? "bg-emerald-600 text-white"
                   : "border border-slate-800 bg-slate-950 text-slate-400 hover:text-white"
@@ -2433,42 +3388,51 @@ function renderMatters() {
               .join("")}
             ${
               activeColFilterCount > 0
-                ? `<button type="button" onclick="clearAllMatterColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 열 필터 ${activeColFilterCount}개 초기화</button>`
+                ? `<button type="button" onclick="clearAllMatterColFilters()" class="h-8 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 열 필터 ${activeColFilterCount}개 초기화</button>`
                 : ""
             }
           </div>
 
-          <div class="relative flex flex-wrap items-center gap-2">
-            <div class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-0.5">
-              <button type="button" onclick="applyColPreset('core')" class="rounded-md px-2.5 py-1 text-[11px] font-medium ${
+          <div class="relative flex flex-wrap items-center gap-1.5">
+            <div class="inline-flex h-8 flex-wrap items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <button type="button" onclick="applyColPreset('core')" class="h-7 rounded-md px-2 text-[11px] font-medium ${
                 state.colPresetId === "core" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
               }">핵심 열 보기</button>
-              <button type="button" onclick="applyColPreset('all')" class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium ${
+              <button type="button" onclick="applyColPreset('all')" class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium ${
                 state.colPresetId === "all" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
               }"><span>전체 열 보기</span><kbd class="lv-kbd opacity-70">V</kbd></button>
               ${state.savedColPresets
                 .map(
                   (preset) => `
-                <div class="inline-flex items-center rounded-md text-[11px] font-medium ${
+                <div class="inline-flex h-7 items-center rounded-md text-[11px] font-medium ${
                   state.colPresetId === preset.id
                     ? "bg-emerald-600 text-white"
                     : "bg-slate-800/80 text-slate-300 hover:bg-slate-800"
                 }">
-                  <button type="button" onclick="applyColPreset('${escapeHtml(preset.id)}')" class="px-2 py-1">${escapeHtml(preset.name)}</button>
+                  <button type="button" onclick="applyColPreset('${escapeHtml(preset.id)}')" class="px-2">${escapeHtml(preset.name)}</button>
                   <button type="button" onclick="deleteSavedColPreset('${escapeHtml(preset.id)}')" title="저장된 열 조합 삭제" class="pr-1.5 opacity-75 hover:opacity-100">×</button>
                 </div>
               `
                 )
                 .join("")}
             </div>
-            <button type="button" id="btn-toggle-col-picker" onclick="toggleColPicker()" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white">
+            <button type="button" id="btn-toggle-col-picker" onclick="toggleColPicker()" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-300 hover:text-white">
               열 선택
             </button>
             ${
               isCustomColOrder("matters")
-                ? `<button type="button" onclick="resetColOrder('matters')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white" title="드래그로 바꾼 열 순서를 기본값으로 복원">↺ 열 순서 초기화</button>`
+                ? `<button type="button" onclick="resetColOrder('matters')" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-300 hover:text-white" title="드래그로 바꾼 열 순서를 기본값으로 복원">↺ 열 순서 초기화</button>`
                 : ""
             }
+            <button
+              type="button"
+              id="btn-reset-matter-col-widths"
+              onclick="resetColWidths('matters')"
+              title="드래그로 조정한 열 폭을 기본값으로 복원"
+              class="${isCustomColWidths("matters") ? "" : "hidden "}h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-300 hover:text-white"
+            >
+              ↔ 열 폭 초기화
+            </button>
             ${
               state.colPickerOpen
                 ? `<div class="absolute top-9 right-0 z-30 w-72 rounded-xl border border-slate-700 bg-slate-900 p-3.5 shadow-2xl">
@@ -2561,6 +3525,7 @@ function bindMattersEvents() {
     tableContainer.addEventListener("click", (e) => {
       if (state.matterEditMode) return;
       if (e.target.closest("th")) return;
+      if (e.target.closest("button, a, input, select, label")) return;
       const row = e.target.closest("[data-matter-row]");
       if (!row) return;
       window.openDetailModal("matter", row.getAttribute("data-matter-row"));
@@ -2588,14 +3553,18 @@ function renderMatterDetail() {
           </button>
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-xl font-bold text-white">${escapeHtml(m.caseNo)} · ${escapeHtml(m.title)}</h1>
-            ${m.isElectronic ? '<span class="rounded bg-sky-500/20 px-2 py-0.5 text-xs text-sky-300">ELEC</span>' : ""}
+            ${m.isElectronic ? '<span class="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-medium text-sky-300">전자소송</span>' : '<span class="rounded border border-slate-700/70 bg-slate-800/80 px-2 py-0.5 text-xs text-slate-300">종이소송</span>'}
             <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">${escapeHtml(m.subCategory)}</span>
           </div>
-          <p class="text-xs text-slate-400">${escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · "))} · 수행: ${escapeHtml(m.handlingLawyer || "-")}</p>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+            ${renderMultiTagChipsReadonlyHtml(m.courtName || "", "", "emerald")}
+            ${renderMultiTagChipsReadonlyHtml(m.courtDepartment || "", "", "slate")}
+            <span>· 수행: ${escapeHtml(m.handlingLawyer || "-")}</span>
+          </div>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-            ↻ 지금 법원 동기화 (시뮬레이션)
+          <button type="button" onclick="simulateCourtSync('${m.id}')" class="h-8 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700">
+            ↻ 전자소송 동기화
           </button>
         </div>
       </div>
@@ -2604,27 +3573,29 @@ function renderMatterDetail() {
         ${m.parties
           .map(
             (p) => `
-          <div class="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 text-xs">
+          <button type="button" onclick="openPartyModal(decodeURIComponent('${encArg(p.name)}'), decodeURIComponent('${encArg(p.position || "")}'), decodeURIComponent('${encArg(p.role || "")}'), '${m.id}')" class="lv-interactive-item rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs transition hover:border-emerald-500/60 hover:bg-slate-800/80">
             <span class="text-slate-400">${escapeHtml(p.position || p.role)}: </span>
             <span class="font-medium text-white">${escapeHtml(p.name)}</span>
-          </div>
+          </button>
         `
           )
           .join("")}
       </div>
 
       <dl class="grid gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
-        <div><dt class="text-slate-500">키값 / 관리번호</dt><dd class="mt-0.5 font-mono text-slate-200">${escapeHtml(m.externalKey || "-")} / ${escapeHtml(m.managementNo || "-")}</dd></div>
+        <div><dt class="text-slate-500">관리번호 (자동 부여)</dt><dd class="mt-0.5 font-mono text-slate-200">${escapeHtml(m.managementNo || "-")}</dd></div>
+        <div><dt class="text-slate-500">법원·공소청·경찰 등 기관</dt><dd class="mt-1 flex flex-wrap gap-1">${renderMultiTagChipsReadonlyHtml(m.courtName || "", "", "emerald")}</dd></div>
+        <div><dt class="text-slate-500">담당부·재판장·주심판사·주임검사·담당수사관 등</dt><dd class="mt-1 flex flex-wrap gap-1">${renderMultiTagChipsReadonlyHtml(m.courtDepartment || "", "", "slate")}</dd></div>
         <div><dt class="text-slate-500">수임 / 수행 / 보조</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")} / ${escapeHtml(m.assistantStaff || "-")}</dd></div>
         <div><dt class="text-slate-500">담당부서 / 수임일</dt><dd class="mt-0.5 tabular-nums text-slate-200">${escapeHtml(m.assignedDepartment || "-")} / ${escapeHtml(m.retainedOn || "-")}</dd></div>
         <div><dt class="text-slate-500">등록일 / 등록인</dt><dd class="mt-0.5 tabular-nums text-slate-200">${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}</dd></div>
         <div><dt class="text-slate-500">관련사건</dt><dd class="mt-0.5 font-mono text-slate-200">${escapeHtml(m.relatedCaseNo || "-")}</dd></div>
         <div><dt class="text-slate-500">특이[결과]</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(m.resultNote || "-")}</dd></div>
-        <div class="sm:col-span-2"><dt class="text-slate-500">Spare1 / Spare2</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd></div>
+        <div class="sm:col-span-2 lg:col-span-4"><dt class="text-slate-500">Spare1 / Spare2</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd></div>
       </dl>
 
       <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 class="mb-4 text-sm font-semibold text-white">기일 히스토리 &amp; 확인(Ack)</h2>
+        <h2 class="mb-4 text-sm font-semibold text-white">기일 히스토리 &amp; 확인</h2>
         <div class="space-y-2.5">
           ${
             m.hearings.length === 0
@@ -2632,15 +3603,16 @@ function renderMatterDetail() {
               : m.hearings
                   .map(
                     (h) => `
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/75 px-4 py-3">
+                <div class="lv-interactive-item flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/75 px-4 py-3">
                   <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                       <span class="text-sm font-semibold text-white">${escapeHtml(h.hearingType)}</span>
                       <span class="rounded px-1.5 py-0.5 text-[10px] font-medium ${
                         h.changeState === "confirmed"
                           ? "bg-emerald-500/15 text-emerald-300"
                           : "bg-amber-500/20 text-amber-300"
                       }">${h.changeState === "confirmed" ? "확인완료" : h.changeState === "updated" ? "변경됨" : "신규"}</span>
+                      ${renderCourtSyncItemChipHtml(m.id, h.lastSyncedAt || m.lastCourtSyncedAt, h.hearingType)}
                     </div>
                     <p class="mt-0.5 text-xs tabular-nums text-slate-400">
                       ${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtroom)} · 출처: ${escapeHtml(h.source)}
@@ -2648,7 +3620,7 @@ function renderMatterDetail() {
                   </div>
                   ${
                     h.changeState !== "confirmed"
-                      ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500">확인(Ack)</button>`
+                      ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500">기일을 확인합니다</button>`
                       : `<span class="text-xs text-emerald-400">✓ 담당자 확인됨</span>`
                   }
                 </div>
@@ -2760,7 +3732,7 @@ function renderClientCellHtml(c, colKey, edit, isRevealed) {
           : highlightMatchHtml(c.email || "-", q)
       }</td>`;
     case "address":
-      return `<td class="max-w-[240px] truncate px-3.5 py-2.5 text-slate-300" title="${escapeHtml(c.address || "")}">${
+      return `<td class="truncate px-3.5 py-2.5 text-slate-300" title="${escapeHtml(c.address || "")}">${
         edit
           ? `<input type="text" value="${escapeHtml(c.address || "")}" placeholder="주소" onchange="commitClientField('${c.id}', 'address', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[170px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
           : highlightMatchHtml(c.address || "-", q)
@@ -2774,13 +3746,13 @@ function renderClientCellHtml(c, colKey, edit, isRevealed) {
           : highlightMatchHtml(c.idMasked, q)
       }</td>`;
     case "companyOrTitle":
-      return `<td class="max-w-[180px] truncate px-3.5 py-2.5 text-slate-300">${
+      return `<td class="truncate px-3.5 py-2.5 text-slate-300">${
         edit
           ? `<input type="text" value="${escapeHtml(c.companyOrTitle || "")}" placeholder="소속 · 직책" onchange="commitClientField('${c.id}', 'companyOrTitle', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[130px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
           : highlightMatchHtml(c.companyOrTitle || "-", q)
       }</td>`;
     case "memo":
-      return `<td class="max-w-[200px] truncate px-3.5 py-2.5 text-slate-400" title="${escapeHtml(c.memo || "")}">${
+      return `<td class="truncate px-3.5 py-2.5 text-slate-400" title="${escapeHtml(c.memo || "")}">${
         edit
           ? `<input type="text" value="${escapeHtml(c.memo || "")}" placeholder="메모" onchange="commitClientField('${c.id}', 'memo', this.value)" onkeydown="handleExcelCellKey(event)" class="w-full min-w-[120px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white outline-none focus:border-emerald-500" />`
           : highlightMatchHtml(c.memo || "-", q)
@@ -2794,11 +3766,23 @@ function renderClientsTableHtml() {
   const rows = getFilteredClients();
   const edit = state.clientEditMode;
   const orderedCols = getOrderedColumns("clients");
+  const totalWidth =
+    orderedCols.reduce((sum, col) => sum + getColWidth("clients", col.key), 0) +
+    (edit ? 205 : 118);
 
   return `
-      <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
-        <div class="custom-scroll max-h-[68vh] overflow-auto">
-          <table class="w-full whitespace-nowrap text-left text-xs">
+      <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
+        <div data-scroll-key="clients-table" class="custom-scroll h-[calc(100vh-210px)] min-h-[420px] overflow-auto">
+          <table class="lv-resizable-table whitespace-nowrap text-left text-xs" style="width: ${totalWidth}px; min-width: 100%;">
+            <colgroup>
+              ${orderedCols
+                .map(
+                  (col) =>
+                    `<col data-col-key="${col.key}" style="width: ${getColWidth("clients", col.key)}px" />`
+                )
+                .join("")}
+              <col style="width: ${edit ? 205 : 118}px" />
+            </colgroup>
             <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
               <tr>
                 ${orderedCols
@@ -2838,6 +3822,7 @@ function renderClientsTableHtml() {
                         return `
                   <tr
                     ${edit ? "" : `data-client-row="${c.id}" onclick="openDetailModal('client', '${c.id}')"`}
+                    ${isKbFocused ? 'data-kb-focused="true"' : ""}
                     class="${
                       edit
                         ? "hover:bg-slate-900/70"
@@ -2853,16 +3838,16 @@ function renderClientsTableHtml() {
                       .join("")}
                     <td class="px-3.5 py-2.5 text-right" onclick="event.stopPropagation()">
                       <div class="inline-flex items-center gap-1.5">
-                        <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
-                          ${isRevealed ? "다시 가리기" : "👁 원문 보기"}
+                        <button type="button" onclick="toggleRevealPii('${c.id}')" class="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
+                          ${isRevealed ? "다시 가리기" : `${LV_ICONS.eye}<span>원문 보기</span>`}
                         </button>
                         ${
                           edit
                             ? `<button type="button" onclick="openDetailModal('client', '${c.id}')" class="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800">상세</button>
                                ${
                                  confirmingDel
-                                   ? `<button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white">확인</button>
-                                      <button type="button" onclick="cancelDeleteClient()" class="rounded border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300">취소</button>`
+                                   ? `<button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white">삭제합니다</button>
+                                      <button type="button" onclick="cancelDeleteClient()" class="rounded-lg border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300">취소</button>`
                                    : `<button type="button" onclick="askDeleteClient('${c.id}')" class="rounded border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>`
                                }`
                             : ""
@@ -2881,12 +3866,18 @@ function renderClientsTableHtml() {
 }
 
 function patchClientsWorkspace() {
-  const rows = getFilteredClients();
-  const badge = document.getElementById("clients-count-badge");
-  if (badge) badge.textContent = `${rows.length} / ${state.clients.length}명`;
-  const wrap = document.getElementById("clients-table-container");
-  if (wrap) wrap.innerHTML = renderClientsTableHtml();
+  preserveScrollPositions(() => {
+    const rows = getFilteredClients();
+    const badge = document.getElementById("clients-count-badge");
+    if (badge) badge.textContent = `${rows.length} / ${state.clients.length}명`;
+    const wrap = document.getElementById("clients-table-container");
+    if (wrap) {
+      wrap.innerHTML = renderClientsTableHtml();
+      if (typeof enhanceCustomDropdowns === "function") enhanceCustomDropdowns(wrap);
+    }
+  });
 }
+const patchClientsTable = patchClientsWorkspace;
 
 function renderClients() {
   const persona = getActivePersona();
@@ -2898,52 +3889,46 @@ function renderClients() {
     rows.length > 0 && rows.every((c) => Boolean(state.revealedClients[c.id]));
 
   return `
-    <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-xl font-bold text-white">고객(의뢰인) · PII 암호화 관리</h1>
-            <span id="clients-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">${rows.length} / ${state.clients.length}명</span>
-          </div>
-          <p class="mt-0.5 text-xs text-slate-400">
-            <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 담당 변호사 · 연결 사건 · 주소/이메일 포함 · 열 드래그 순서 변경 자동 저장
-          </p>
-        </div>
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold text-white">고객(의뢰인) · PII 암호화 관리</h1>
+          <span id="clients-count-badge" class="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-emerald-300">${rows.length} / ${state.clients.length}명</span>
+          <span class="hidden text-xs text-slate-400 sm:inline">
+            <strong class="text-slate-200">${escapeHtml(persona.name)}</strong> (${escapeHtml(roleMeta.label)}) · 열 드래그 순서 자동 저장
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             id="btn-toggle-all-pii"
             onclick="toggleRevealAllPii()"
             ${rows.length === 0 ? "disabled" : ""}
-            class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-40 ${
+            class="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition disabled:opacity-40 ${
               allVisibleRevealed
                 ? "border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
                 : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
             }"
           >
-            <span>${allVisibleRevealed ? "🙈 전체 PII 가리기" : `👁 전체 PII 복호화 (${rows.length}명)`}</span>
+            <span class="inline-flex items-center gap-1.5">${allVisibleRevealed ? `${LV_ICONS.eyeOff}<span>전체 PII 가리기</span>` : `${LV_ICONS.eye}<span>전체 PII 복호화 (${rows.length}명)</span>`}</span>
             <kbd class="lv-kbd opacity-75">P</kbd>
           </button>
-          <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-0.5">
-            <button type="button" onclick="setClientEditMode(false)" class="rounded-lg px-3 py-1.5 text-xs font-medium ${!edit ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}">
-              👁 보기 모드
-            </button>
-            <button type="button" onclick="setClientEditMode(true)" class="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium ${edit ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">
-              <span>✎ 편집 모드</span>
-              <kbd class="lv-kbd opacity-75">E</kbd>
-            </button>
-          </div>
-          <button type="button" onclick="openClientIntakeModal()" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+          ${renderEditModeSwitchHtml(
+            edit,
+            "setClientEditMode(!state.clientEditMode)",
+            "고객 관리 편집모드 전환"
+          )}
+          <button type="button" onclick="openClientIntakeModal()" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500">
             <span>+ 새 고객 등록</span>
             <kbd class="lv-kbd border-emerald-400/50 bg-emerald-700/80 text-white">N</kbd>
           </button>
         </div>
       </div>
 
-      <div class="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 focus-within:border-emerald-500">
-            <span class="text-emerald-400 text-xs">🔍</span>
+      <div class="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex h-8 min-w-[240px] flex-1 items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 focus-within:border-emerald-500">
+            ${LV_ICONS.search}
             <input
               id="clients-quick-search"
               type="text"
@@ -2956,14 +3941,23 @@ function renderClients() {
           </div>
           ${
             activeColFilterCount > 0 || state.clientColSort
-              ? `<button type="button" onclick="clearAllClientColFilters()" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>`
+              ? `<button type="button" onclick="clearAllClientColFilters()" class="h-8 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>`
               : ""
           }
           ${
             isCustomColOrder("clients")
-              ? `<button type="button" onclick="resetColOrder('clients')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
+              ? `<button type="button" onclick="resetColOrder('clients')" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
               : ""
           }
+          <button
+            type="button"
+            id="btn-reset-client-col-widths"
+            onclick="resetColWidths('clients')"
+            title="드래그로 조정한 열 폭을 기본값으로 복원"
+            class="${isCustomColWidths("clients") ? "" : "hidden "}h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-300 hover:text-white"
+          >
+            ↔ 열 폭 초기화
+          </button>
         </div>
 
         ${
@@ -3148,7 +4142,7 @@ function renderSecurityAuditTableHtml() {
 
   return `
         <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
-          <div class="custom-scroll max-h-80 overflow-auto">
+          <div data-scroll-key="security-audit-table" class="custom-scroll max-h-80 overflow-auto">
             <table class="w-full whitespace-nowrap text-left text-xs">
               <thead class="sticky top-0 z-10 border-b border-slate-800 bg-slate-900 text-slate-400">
                 <tr>
@@ -3187,7 +4181,7 @@ function renderSecurityAuditTableHtml() {
                                         </div>
                                       </td>`;
                                     case "target":
-                                      return `<td class="px-3 py-2 text-slate-200">${highlightMatchHtml(l.target, aq)}</td>`;
+                                      return `<td class="px-3 py-2 text-slate-200">${renderClickableAuditTargetHtml(l.target, aq)}</td>`;
                                     case "actor":
                                       return `<td class="px-3 py-2 text-slate-300">${highlightMatchHtml(l.actor, aq)}</td>`;
                                     case "time":
@@ -3247,21 +4241,6 @@ function renderSecurity() {
   const myAccessibleCount = getUserAccessibleMatters(persona).length;
   const myAssignedLawyerNames = isStaff ? getAssignedLawyerNames(persona.id) : [];
 
-  const auditFilterTabs = [
-    { key: "all", label: "전체" },
-    { key: "permission", label: "권한 변경" },
-    { key: "pii", label: "개인정보 열람" },
-    { key: "account", label: "계정 차단" },
-    { key: "matter", label: "사건·기일" },
-  ];
-
-  const activeAuditColFilterCount = Object.values(state.auditColFilters).filter(Array.isArray).length;
-  const hasAuditReset =
-    activeAuditColFilterCount > 0 ||
-    Boolean(state.auditColSort) ||
-    state.securityAuditFilter !== "all" ||
-    Boolean(state.securityAuditQuery);
-
   const staffVisibleList = isStaff ? [persona] : staffList;
 
   return `
@@ -3274,8 +4253,8 @@ function renderSecurity() {
           <p class="mt-1 text-xs text-slate-400">
             ${
               isStaff
-                ? `${escapeHtml(persona.name)}(송무직원)에게 부여된 사건 열람 범위와 계정 보안·열람 기록을 확인합니다.`
-                : "누가 어떤 사건을 볼 수 있는지 설정하고, 퇴사 시 즉시 접속을 차단하며 모든 열람 이력을 보관합니다."
+                ? `${escapeHtml(persona.name)}(송무직원)에게 부여된 사건 열람 범위와 계정 보안 상태를 확인합니다.`
+                : "누가 어떤 사건을 볼 수 있는지 설정하고, 퇴사 시 즉시 접속을 차단합니다."
             }
           </p>
         </div>
@@ -3283,7 +4262,7 @@ function renderSecurity() {
           ${
             isOwner
               ? `<button type="button" onclick="switchPersona('u3')" class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20">
-                  ↩ 송무직원(박송무 과장) 시점으로 돌아가기
+                  ↩ 송무직원(윤진주 부장) 시점으로 돌아가기
                 </button>`
               : ""
           }
@@ -3361,12 +4340,12 @@ function renderSecurity() {
               </div>
 
               <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
+                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 보호</p>
                 <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
                   AES-256 보호
                 </p>
                 <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
-                  위변조 방지 기록 ${state.auditLogs.length}건 보관 중
+                  연락처·식별번호 암호화 보관 중
                 </p>
               </div>
             </section>`
@@ -3410,12 +4389,12 @@ function renderSecurity() {
               </div>
 
               <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
+                <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 보호</p>
                 <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
                   AES-256 보호
                 </p>
                 <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
-                  위변조 방지 기록 ${state.auditLogs.length}건 보관 중
+                  연락처·식별번호 암호화 보관 중
                 </p>
               </div>
             </section>`
@@ -3562,7 +4541,7 @@ function renderSecurity() {
                             ↩ 대표변호사 시점으로 돌아가기
                           </button>`
                         : `<button type="button" onclick="previewPersonaMatters('${staff.id}')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25">
-                            👁 ${escapeHtml(staff.name)} 시점으로 사건 보기 →
+                            ${LV_ICONS.eye}<span>${escapeHtml(staff.name)} 시점으로 사건 보기 →</span>
                           </button>`
                     }
                   </div>
@@ -3728,7 +4707,7 @@ function renderSecurity() {
                       </div>
                       <p class="text-xs text-slate-400">
                         열람 범위: <span class="font-medium text-slate-200">${scopeLabel}</span>
-                        <span class="mx-1.5 text-slate-600">·</span>
+                        <span class="mx-1.5 text-slate-400">·</span>
                         2차 인증: <span class="text-emerald-300">${escapeHtml(u.mfa)}</span>
                       </p>
                     </div>
@@ -3738,8 +4717,8 @@ function renderSecurity() {
                         ? `<span class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">현재 로그인 계정 (본인)</span>`
                         : isOwner
                         ? u.status === "active"
-                          ? `<button type="button" onclick="requestUserKillSwitch('${u.id}')" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20">⚡ 즉시 접속 차단</button>`
-                          : `<button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">접속 복구</button>`
+                          ? `<button type="button" onclick="requestUserKillSwitch('${u.id}')" class="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-medium text-rose-300 hover:bg-rose-500/20">${LV_ICONS.zap}<span>즉시 접속 차단</span></button>`
+                          : `<button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="h-8 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">접속을 복구합니다</button>`
                         : `<span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] text-slate-400">대표변호사 전용</span>`
                     }
                   </div>
@@ -3751,8 +4730,8 @@ function renderSecurity() {
                             <strong>${escapeHtml(u.name)}</strong> 계정을 즉시 차단할까요? 모든 기기 로그인이 즉시 끊기고 사건·고객 조회가 차단됩니다.
                           </p>
                           <div class="flex items-center gap-2">
-                            <button type="button" onclick="cancelUserKillSwitch()" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-300 hover:text-white">취소</button>
-                            <button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-500">차단 실행</button>
+                            <button type="button" onclick="cancelUserKillSwitch()" class="h-8 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs text-slate-300 hover:text-white">취소</button>
+                            <button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="h-8 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500">접속을 차단합니다</button>
                           </div>
                         </div>`
                       : ""
@@ -3761,62 +4740,6 @@ function renderSecurity() {
               `;
             })
             .join("")}
-        </div>
-      </section>
-
-      <!-- 5. Categorized Append-Only Audit Log Table (Search + Column Filter/Sort + DnD Order) -->
-      <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-white">보안 감사 기록 (수정·삭제 불가 · 열 필터/정렬/순서이동)</h2>
-            <p class="mt-0.5 text-xs text-slate-400">
-              권한 변경, 개인정보 원문 열람, 계정 차단이 시간순으로 자동 기록됩니다.
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${auditFilterTabs
-              .map(
-                (t) => `
-              <button
-                type="button"
-                onclick="setSecurityAuditFilter('${t.key}')"
-                class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
-                  state.securityAuditFilter === t.key
-                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                    : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
-                }"
-              >
-                ${t.label}
-              </button>
-            `
-              )
-              .join("")}
-          </div>
-        </div>
-
-        <div class="mb-3 flex flex-wrap items-center gap-2">
-          <div class="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 focus-within:border-emerald-500">
-            <span class="text-xs text-emerald-400">🔍</span>
-            <input
-              id="security-audit-search"
-              type="text"
-              value="${escapeHtml(state.securityAuditQuery)}"
-              oninput="setSecurityAuditQuery(this.value)"
-              placeholder="감사 기록 검색 (단축키 /): 활동 내역, 대상, 수행자(초성 가능) 입력 시 하이라이트..."
-              class="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
-            />
-            <kbd class="lv-kbd">/</kbd>
-          </div>
-          <button type="button" id="security-audit-reset-btn" onclick="clearAllAuditColFilters()" class="${hasAuditReset ? "" : "hidden "}rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25">✕ 필터·정렬 초기화</button>
-          ${
-            isCustomColOrder("audit")
-              ? `<button type="button" onclick="resetColOrder('audit')" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white">↺ 열 순서 초기화</button>`
-              : ""
-          }
-        </div>
-
-        <div id="security-audit-table-container">
-          ${renderSecurityAuditTableHtml()}
         </div>
       </section>
     </div>
@@ -3906,7 +4829,7 @@ function renderShortcutHintBar() {
   const compactHints = [
     ...tabHints.slice(0, 3),
     { keys: ["/"], desc: "검색" },
-    { keys: ["⌘K"], desc: "통합검색" },
+    { keys: ["K"], desc: "통합검색" },
   ];
   bar.innerHTML = `
     <span class="font-semibold text-emerald-400">단축키</span>
@@ -3936,10 +4859,9 @@ function renderShortcutsModal() {
       ? state.activeTab
       : "dashboard";
   const tabNames = {
-    dashboard: "대시보드",
     matters: "사건 관리",
     clients: "고객 · PII",
-    security: "보안 · 권한매핑",
+    dashboard: "최근",
   };
   const orderedSections = [
     { key: curKey, title: `현재 화면 (${tabNames[curKey] || curKey})`, highlight: true },
@@ -3997,18 +4919,21 @@ window.closeShortcutsModal = function () {
 };
 
 function renderApp() {
-  renderNav();
-  const root = document.getElementById("app-content");
-  if (state.activeTab === "dashboard") root.innerHTML = renderDashboard();
-  else if (state.activeTab === "matters") {
-    root.innerHTML = renderMatters();
-    bindMattersEvents();
-  } else if (state.activeTab === "matterDetail") root.innerHTML = renderMatterDetail();
-  else if (state.activeTab === "clients") root.innerHTML = renderClients();
-  else if (state.activeTab === "security") root.innerHTML = renderSecurity();
-  else if (state.activeTab === "vault") root.innerHTML = renderVaultConcept();
-  renderShortcutHintBar();
-  if (typeof renderScreenPins === "function") renderScreenPins();
+  preserveScrollPositions(() => {
+    renderNav();
+    const root = document.getElementById("app-content");
+    if (state.activeTab === "dashboard") root.innerHTML = renderDashboard();
+    else if (state.activeTab === "matters") {
+      root.innerHTML = renderMatters();
+      bindMattersEvents();
+    } else if (state.activeTab === "matterDetail") root.innerHTML = renderMatterDetail();
+    else if (state.activeTab === "clients") root.innerHTML = renderClients();
+    else if (state.activeTab === "security") root.innerHTML = renderSecurity();
+    else if (state.activeTab === "vault") root.innerHTML = renderVaultConcept();
+    if (typeof enhanceCustomDropdowns === "function") enhanceCustomDropdowns(root);
+    renderShortcutHintBar();
+    if (typeof renderScreenPins === "function") renderScreenPins();
+  });
 }
 
 // ==========================================
@@ -4016,13 +4941,13 @@ function renderApp() {
 // ==========================================
 window.switchTab = function (tab) {
   closeColFilterPopover();
-  state.activeTab = tab === "vault" ? "dashboard" : tab;
+  state.activeTab = tab === "vault" || tab === "security" ? "matters" : tab;
   renderApp();
 };
 
 window.openMatter = function (matterId) {
   closeColFilterPopover();
-  closeDetailModal();
+  if (typeof hideAllDetailWindows === "function") hideAllDetailWindows();
   state.selectedMatterId = matterId;
   state.activeTab = "matterDetail";
   renderApp();
@@ -4066,6 +4991,10 @@ window.clearAllAuditColFilters = function () {
 };
 
 window.handleColDragStart = function (e, tableKind, colKey) {
+  if (activeColResize || e.target?.closest?.(".lv-col-resizer")) {
+    e.preventDefault();
+    return;
+  }
   state.dragColState = { tableKind, colKey };
   e.dataTransfer.effectAllowed = "move";
   try {
@@ -4225,8 +5154,8 @@ function applyMatterPairChange(m, group, partA, partB) {
     upsertMatterParty(m, "의뢰인", partA, partB);
     m.clientPosition = partB;
   } else if (group === "court") {
-    m.courtName = partA;
-    m.courtDepartment = partB;
+    m.courtName = formatMultiTags(partA);
+    m.courtDepartment = formatMultiTags(partB);
   } else if (group === "hearing") {
     if (!m.hearings[0] && (partA || partB)) {
       m.hearings.push({
@@ -4262,7 +5191,12 @@ window.commitMatterSplitPair = function (inputEl, matterId, group) {
   const bEl = wrap.querySelector('[data-slot="b"]');
   let valA = aEl?.value.trim() || "";
   let valB = bEl?.value.trim() || "";
-  if (inputEl.getAttribute("data-slot") === "a" && hasMultiDelimiter(valA)) {
+  if (group === "court") {
+    valA = formatMultiTags(valA);
+    valB = formatMultiTags(valB);
+    if (aEl) aEl.value = valA;
+    if (bEl) bEl.value = valB;
+  } else if (inputEl.getAttribute("data-slot") === "a" && hasMultiDelimiter(valA)) {
     const [p1, p2] = splitDelimitedInput(valA, 2);
     valA = p1;
     valB = p2 || valB;
@@ -4275,6 +5209,13 @@ window.commitMatterSplitPair = function (inputEl, matterId, group) {
 window.commitMatterDelimitedCell = function (inputEl, matterId, group) {
   const m = state.matters.find((x) => x.id === matterId);
   if (!m) return;
+  if (group === "court") {
+    const parts = String(inputEl.value ?? "").split(/[\/|／]+/);
+    const p1 = formatMultiTags(parts[0] || "");
+    const p2 = formatMultiTags(parts.slice(1).join(", "));
+    applyMatterPairChange(m, group, p1, p2);
+    return;
+  }
   const [p1, p2] = splitDelimitedInput(inputEl.value, 2);
   applyMatterPairChange(m, group, p1, p2);
 };
@@ -4296,6 +5237,22 @@ window.commitMatterElec = function (matterId, checked) {
   updateMatterFields(matterId, { isElectronic: Boolean(checked) });
 };
 
+function generateNextManagementNo() {
+  const year = new Date().getFullYear();
+  const prefix = `LV-${year}-`;
+  const rx = new RegExp(`^LV-${year}-(\\d+)$`);
+  let maxSeq = 0;
+  for (const m of state.matters) {
+    const val = String(m.managementNo || m.externalKey || "");
+    const match = rx.exec(val);
+    if (match) {
+      const seq = Number(match[1]);
+      if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
 window.addInlineMatterRow = function () {
   let rawCase = document.getElementById("nm-case")?.value.trim() || "";
   let titleVal = document.getElementById("nm-title")?.value.trim() || "";
@@ -4310,19 +5267,22 @@ window.addInlineMatterRow = function () {
     return;
   }
   const parsed = parseCaseNumber(rawCase);
-  const [cCourt, cDept] = splitDelimitedInput(document.getElementById("nm-court")?.value || "", 2);
+  const courtRaw = document.getElementById("nm-court")?.value || "";
+  const courtSlash = String(courtRaw).split(/[\/|／]+/);
+  const cCourt = formatMultiTags(courtSlash[0] || "");
+  const cDept = formatMultiTags(courtSlash.slice(1).join(", "));
   const [retL, handL] = splitDelimitedInput(document.getElementById("nm-lawyers")?.value || "", 2);
   const oppVal = document.getElementById("nm-opp")?.value.trim() || "";
   const subCat = document.getElementById("nm-subcat")?.value || "민사";
-  const isElec = document.getElementById("nm-elec")?.checked ?? true;
-  const mgmtNo = document.getElementById("nm-mgmt")?.value.trim() || "";
+  const isElec = (document.getElementById("nm-elec")?.value ?? "elec") === "elec";
   const retainedOn = document.getElementById("nm-retained")?.value || new Date().toISOString().slice(0, 10);
 
   const newId = `m_${Date.now()}`;
   const caseNo = parsed?.caseNoNormalized || rawCase || `2026가단${Math.floor(10000 + Math.random() * 89999)}`;
+  const autoMgmtNo = generateNextManagementNo();
   state.matters.unshift({
     id: newId,
-    externalKey: `M-2026-${String(Date.now()).slice(-4)}`,
+    externalKey: autoMgmtNo,
     caseNo,
     courtName: cCourt || parsed?.courtName || "서울중앙지방법원",
     courtDepartment: cDept,
@@ -4334,12 +5294,12 @@ window.addInlineMatterRow = function () {
     clientPosition: cPos || "원고",
     retainingLawyer: retL || "김정의",
     handlingLawyer: handL || "이소속",
-    assistantStaff: "박송무",
+    assistantStaff: "윤진주",
     assignedDepartment: "송무팀",
     registeredAt: new Date().toISOString().slice(0, 10),
     registeredByName: getActivePersona().name,
     retainedOn,
-    managementNo: mgmtNo,
+    managementNo: autoMgmtNo,
     relatedCaseNo: "",
     resultNote: "",
     spare1: "",
@@ -4372,9 +5332,10 @@ window.confirmDeleteMatter = function (id) {
   if (idx < 0) return;
   const [removed] = state.matters.splice(idx, 1);
   state.matterConfirmDeleteId = null;
-  if (state.detailModal?.kind === "matter" && state.detailModal.id === id) {
-    closeDetailModal();
-  }
+  state.detailModalStack
+    .filter((entry) => entry.kind === "matter" && entry.id === id)
+    .map((entry) => entry.stackId)
+    .forEach((sid) => closeDetailModal(sid));
   appendAudit("MATTER_DELETE", `${removed.caseNo || removed.title}`);
   showToast(`✓ ${removed.caseNo || removed.title} 사건이 삭제되었습니다.`);
   renderApp();
@@ -4555,9 +5516,10 @@ window.confirmDeleteClient = function (id) {
   if (idx < 0) return;
   const [removed] = state.clients.splice(idx, 1);
   state.clientConfirmDeleteId = null;
-  if (state.detailModal?.kind === "client" && state.detailModal.id === id) {
-    closeDetailModal();
-  }
+  state.detailModalStack
+    .filter((entry) => entry.kind === "client" && entry.id === id)
+    .map((entry) => entry.stackId)
+    .forEach((sid) => closeDetailModal(sid));
   appendAudit("CLIENT_DELETE", `${removed.name}`);
   showToast(`✓ ${removed.name} 고객 정보가 삭제되었습니다.`);
   renderApp();
@@ -4568,6 +5530,7 @@ window.openClientIntakeModal = function () {
   if (!modal) return;
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  if (typeof enhanceCustomDropdowns === "function") enhanceCustomDropdowns(modal);
   setTimeout(() => document.getElementById("ci-name")?.focus(), 20);
 };
 
@@ -4798,118 +5761,600 @@ window.resetSingleColFilter = function (tableKind, colKey) {
 };
 
 // ==========================================
-// Centered Detail Modal (Matters & Clients)
+// Floating Entity Windows & Bottom Window Dock (Matters, Clients & Parties)
 // ==========================================
-window.openDetailModal = function (kind, id) {
-  closeColFilterPopover();
-  state.detailModal = {
-    kind,
-    id,
-    editing: false,
-    confirmDelete: false,
-    showAddHearing: false,
+let detailModalSeq = 0;
+let windowZCounter = 62;
+const WINDOW_MIN_WIDTH = 380;
+const WINDOW_MIN_HEIGHT = 280;
+const WINDOW_VISIBLE_RATIO = 0.1;
+let windowGlobalListenersBound = false;
+
+function clampWindowPosition(rect, vw = window.innerWidth || 1280, vh = window.innerHeight || 800) {
+  const w = Math.max(WINDOW_MIN_WIDTH, Math.round(Number(rect.w) || WINDOW_MIN_WIDTH));
+  const h = Math.max(WINDOW_MIN_HEIGHT, Math.round(Number(rect.h) || WINDOW_MIN_HEIGHT));
+  const minX = Math.round(-(1 - WINDOW_VISIBLE_RATIO) * w);
+  const maxX = Math.round(vw - WINDOW_VISIBLE_RATIO * w);
+  const minY = Math.round(-(1 - WINDOW_VISIBLE_RATIO) * h);
+  const maxY = Math.round(vh - WINDOW_VISIBLE_RATIO * h);
+  return {
+    x: Math.min(Math.max(Math.round(rect.x), minX), maxX),
+    y: Math.min(Math.max(Math.round(rect.y), minY), maxY),
+    w,
+    h,
   };
-  if (kind === "matter") state.selectedMatterId = id;
-  renderDetailModal();
-  const modal = document.getElementById("detail-modal");
-  if (modal) {
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
+}
+
+function resizePreviewWindowRect(startRect, dir, dx, dy, vw, vh) {
+  let { x, y, w, h } = startRect;
+  const maxRight = startRect.x + startRect.w;
+  const maxBottom = startRect.y + startRect.h;
+
+  if (dir.includes("e")) {
+    w = Math.max(WINDOW_MIN_WIDTH, startRect.w + dx);
   }
+  if (dir.includes("w")) {
+    const newX = Math.min(maxRight - WINDOW_MIN_WIDTH, startRect.x + dx);
+    x = newX;
+    w = maxRight - newX;
+  }
+  if (dir.includes("s")) {
+    h = Math.max(WINDOW_MIN_HEIGHT, startRect.h + dy);
+  }
+  if (dir.includes("n")) {
+    const newY = Math.min(maxBottom - WINDOW_MIN_HEIGHT, startRect.y + dy);
+    y = newY;
+    h = maxBottom - newY;
+  }
+  return clampWindowPosition({ x, y, w, h }, vw, vh);
+}
+
+function getInitialPreviewWindowRect(kind, index, vw = window.innerWidth || 1280, vh = window.innerHeight || 800) {
+  const prefW = kind === "matter" ? 840 : kind === "client" ? 720 : kind === "party" ? 680 : 640;
+  const w = Math.max(WINDOW_MIN_WIDTH, Math.min(prefW, vw - 48));
+  const h = Math.max(WINDOW_MIN_HEIGHT, Math.min(Math.round(vh * 0.78), 720, vh - 80));
+  const step = index % 6;
+  const baseX = Math.round((vw - w) / 2) - 40 + step * 28;
+  const baseY = Math.max(36, Math.round((vh - h) / 2) - 36 + step * 26);
+  return clampWindowPosition({ x: baseX, y: baseY, w, h }, vw, vh);
+}
+
+function hasVisibleDetailWindows() {
+  return state.detailModalStack.some((w) => !w.hidden);
+}
+
+function getTopDetailModal() {
+  const visible = state.detailModalStack.filter((e) => !e.hidden);
+  if (visible.length === 0) return null;
+  if (state.activeWindowId) {
+    const active = visible.find((e) => e.stackId === state.activeWindowId);
+    if (active) return active;
+  }
+  return [...visible].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))[0] || null;
+}
+
+function getDetailModalEntry(stackId) {
+  if (stackId) {
+    return state.detailModalStack.find((e) => e.stackId === stackId) || null;
+  }
+  return getTopDetailModal();
+}
+
+function getWindowDockLabel(entry) {
+  if (entry.kind === "matter") {
+    const m = state.matters.find((x) => x.id === entry.id);
+    if (m) return `${m.caseNo} · ${m.title}`;
+    return String(entry.id || "사건");
+  }
+  if (entry.kind === "client") {
+    const c = state.clients.find((x) => x.id === entry.id);
+    if (c) return `${c.name} (${c.type === "corp" ? "법인" : "개인"})`;
+    return String(entry.id || "의뢰인");
+  }
+  if (entry.kind === "party") {
+    return `${entry.extra?.partyName || entry.id} (당사자)`;
+  }
+  return `${entry.extra?.caseNo || entry.id} (미등록)`;
+}
+
+function applyWindowRectToDom(winEl, rect) {
+  if (!winEl || !rect) return;
+  winEl.style.left = `${rect.x}px`;
+  winEl.style.top = `${rect.y}px`;
+  winEl.style.width = `${rect.w}px`;
+  winEl.style.height = `${rect.h}px`;
+}
+
+function syncFloatingWindowStyles() {
+  const root = document.getElementById("detail-modal-stack-root");
+  if (!root) return;
+  const total = state.detailModalStack.length;
+  state.detailModalStack.forEach((entry, idx) => {
+    const winEl = root.querySelector(`[data-stack-id="${entry.stackId}"]`);
+    if (!winEl) return;
+    const isActive = !entry.hidden && state.activeWindowId === entry.stackId;
+    winEl.style.zIndex = String(entry.zIndex || 60 + idx);
+    winEl.classList.toggle("is-active", isActive);
+    winEl.classList.toggle("is-hidden", Boolean(entry.hidden));
+    winEl.dataset.active = isActive ? "true" : "false";
+    winEl.dataset.winHidden = entry.hidden ? "true" : "false";
+    applyWindowRectToDom(winEl, entry.rect);
+    const badgeEl = winEl.querySelector("[data-stack-badge]");
+    if (badgeEl) {
+      if (total > 1) {
+        badgeEl.textContent = `창 ${idx + 1}/${total}`;
+        badgeEl.classList.remove("hidden");
+      } else {
+        badgeEl.classList.add("hidden");
+      }
+    }
+    const closeAllBtn = winEl.querySelector("[data-stack-close-all]");
+    if (closeAllBtn) {
+      closeAllBtn.classList.toggle("hidden", total <= 1);
+    }
+  });
+}
+
+function renderWindowDock() {
+  const dock = document.getElementById("lv-window-dock");
+  if (!dock) return;
+  if (state.detailModalStack.length === 0) {
+    dock.classList.add("hidden");
+    dock.classList.remove("flex");
+    dock.innerHTML = "";
+    return;
+  }
+  dock.classList.remove("hidden");
+  dock.classList.add("flex");
+
+  const anyHidden = state.detailModalStack.some((w) => w.hidden);
+  const anyVisible = state.detailModalStack.some((w) => !w.hidden);
+
+  const itemsHtml = state.detailModalStack
+    .map((entry) => {
+      const label = getWindowDockLabel(entry);
+      const isActive = !entry.hidden && state.activeWindowId === entry.stackId;
+      const badgeKind =
+        entry.kind === "matter"
+          ? "사건"
+          : entry.kind === "client"
+            ? "의뢰인"
+            : entry.kind === "party"
+              ? "당사자"
+              : "연동";
+      return `
+        <div class="group flex shrink-0 items-center rounded-xl border transition ${
+          isActive
+            ? "border-emerald-500/70 bg-emerald-500/15 text-emerald-200"
+            : entry.hidden
+              ? "border-dashed border-slate-600 bg-slate-900 text-slate-300 hover:border-slate-400"
+              : "border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500"
+        }">
+          <button
+            type="button"
+            data-dock-win="${entry.stackId}"
+            onclick="focusDetailWindow('${entry.stackId}')"
+            title="${escapeHtml(label)}"
+            class="flex max-w-[190px] items-center gap-1.5 px-2.5 py-1 text-left text-[11px] font-medium"
+          >
+            <span class="shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[9px] font-semibold ${
+              isActive ? "text-emerald-300" : "text-slate-400"
+            }">${badgeKind}</span>
+            <span class="truncate ${entry.hidden ? "italic" : ""}">${escapeHtml(label)}</span>
+          </button>
+          <button
+            type="button"
+            onclick="event.stopPropagation(); closeDetailModal('${entry.stackId}')"
+            title="창 닫기"
+            aria-label="창 닫기"
+            class="mr-1 rounded p-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+          >×</button>
+        </div>
+      `;
+    })
+    .join("");
+
+  dock.innerHTML = `
+    <div class="flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        data-dock-action="show-all"
+        onclick="showAllDetailWindows()"
+        ${!anyHidden ? "" : ""}
+        class="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300"
+        title="가려진 창을 포함해 모든 창 보이기"
+      >전체 보이기</button>
+      <button
+        type="button"
+        data-dock-action="hide-all"
+        onclick="hideAllDetailWindows()"
+        ${!anyVisible ? "disabled" : ""}
+        class="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-40"
+        title="열린 모든 창 일시 가리기 (바탕화면 클릭과 동일)"
+      >전체 가리기</button>
+    </div>
+    <span class="h-4 w-px shrink-0 bg-slate-700"></span>
+    <div class="custom-scroll flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+      ${itemsHtml}
+    </div>
+    ${
+      state.detailModalStack.length > 1
+        ? `<button type="button" onclick="closeAllDetailModals()" title="모든 창 닫기" class="shrink-0 rounded-xl border border-rose-500/30 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/15">모두 닫기</button>`
+        : ""
+    }
+  `;
+}
+
+function updateStackBadges() {
+  syncFloatingWindowStyles();
+  renderWindowDock();
+}
+
+window.focusDetailWindow = function (stackId) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  entry.hidden = false;
+  entry.zIndex = ++windowZCounter;
+  state.activeWindowId = entry.stackId;
+  if (entry.kind === "matter") state.selectedMatterId = entry.id;
+  syncFloatingWindowStyles();
+  renderWindowDock();
 };
 
-function closeDetailModal() {
-  state.detailModal = null;
-  const modal = document.getElementById("detail-modal");
-  if (modal) {
-    modal.classList.add("hidden");
-    modal.classList.remove("flex");
+window.hideDetailWindow = function (stackId) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  entry.hidden = true;
+  if (state.activeWindowId === stackId) {
+    const nextTop = [...state.detailModalStack]
+      .filter((e) => !e.hidden)
+      .sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))[0];
+    state.activeWindowId = nextTop ? nextTop.stackId : null;
   }
+  syncFloatingWindowStyles();
+  renderWindowDock();
+};
+
+window.showAllDetailWindows = function () {
+  if (state.detailModalStack.length === 0) return;
+  state.detailModalStack.forEach((e) => {
+    e.hidden = false;
+  });
+  const curActive = state.detailModalStack.find((e) => e.stackId === state.activeWindowId);
+  if (!curActive) {
+    const top = [...state.detailModalStack].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))[0];
+    if (top) {
+      top.zIndex = ++windowZCounter;
+      state.activeWindowId = top.stackId;
+    }
+  } else {
+    curActive.zIndex = ++windowZCounter;
+  }
+  syncFloatingWindowStyles();
+  renderWindowDock();
+};
+
+window.hideAllDetailWindows = function () {
+  if (state.detailModalStack.length === 0) return;
+  state.detailModalStack.forEach((e) => {
+    e.hidden = true;
+  });
+  state.activeWindowId = null;
+  if (typeof closeCustomDropdown === "function" && activeCustomDropdown) {
+    closeCustomDropdown(false);
+  }
+  syncFloatingWindowStyles();
+  renderWindowDock();
+};
+
+function bindWindowGlobalListeners() {
+  if (windowGlobalListenersBound) return;
+  windowGlobalListenersBound = true;
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!hasVisibleDetailWindows()) return;
+    if (state.captureMode) return;
+    const t = e.target;
+    if (!t || typeof t.closest !== "function") return;
+    if (
+      t.closest(".lv-floating-window") ||
+      t.closest("#lv-window-dock") ||
+      t.closest("#lv-dropdown-menu") ||
+      t.closest(".lv-select-trigger") ||
+      t.closest("#col-filter-popover") ||
+      t.closest("[data-entity-trigger]") ||
+      t.closest("[data-matter-row]") ||
+      t.closest("[data-client-row]") ||
+      t.closest('[onclick*="openDetailModal"]') ||
+      t.closest('[onclick*="openPartyModal"]') ||
+      t.closest('[onclick*="openMatterByRef"]') ||
+      t.closest("#floating-feedback-bar") ||
+      t.closest("#shortcuts-modal") ||
+      t.closest("#search-modal") ||
+      t.closest("#intake-modal") ||
+      t.closest("#client-intake-modal") ||
+      t.closest("#capture-guide-modal") ||
+      t.closest("#security-intro-modal") ||
+      t.closest("#capture-composer") ||
+      t.closest("#capture-lightbox") ||
+      t.closest("#capture-overlay") ||
+      t.closest("#feedback-drawer")
+    ) {
+      return;
+    }
+    window.hideAllDetailWindows();
+  });
+
+  window.addEventListener("resize", () => {
+    if (state.detailModalStack.length === 0) return;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    state.detailModalStack.forEach((entry) => {
+      entry.rect = clampWindowPosition(entry.rect, vw, vh);
+    });
+    syncFloatingWindowStyles();
+  });
+}
+
+window.openDetailModal = function (kind, id, extra = {}) {
+  bindWindowGlobalListeners();
+  closeColFilterPopover();
+  if (typeof closeCustomDropdown === "function" && activeCustomDropdown) {
+    closeCustomDropdown(false);
+  }
+  const existing = state.detailModalStack.find((e) => e.kind === kind && e.id === id);
+  if (existing) {
+    window.focusDetailWindow(existing.stackId);
+    return existing.stackId;
+  }
+  if (state.detailModalStack.length >= 8) {
+    showToast("열린 창이 최대 8개입니다. 기존 창을 닫고 열어주세요.");
+    return null;
+  }
+  const entry = {
+    stackId: `dm_${++detailModalSeq}`,
+    kind,
+    id,
+    extra: extra || {},
+    confirmDelete: false,
+    showAddHearing: false,
+    courtTab: null,
+    draft: null,
+    rect: getInitialPreviewWindowRect(kind, state.detailModalStack.length),
+    zIndex: ++windowZCounter,
+    hidden: false,
+  };
+  state.detailModalStack.push(entry);
+  state.activeWindowId = entry.stackId;
+  if (kind === "matter") state.selectedMatterId = id;
+  appendDetailModalLayer(entry);
+  updateStackBadges();
+  return entry.stackId;
+};
+
+window.openPartyModal = function (partyName, partyPosition = "", partyRole = "", sourceMatterId = "") {
+  const trimmed = String(partyName || "").trim();
+  if (!trimmed) return;
+  const matchedClient = state.clients.find((c) => c.name.trim() === trimmed);
+  if (matchedClient) {
+    return window.openDetailModal("client", matchedClient.id);
+  }
+  return window.openDetailModal("party", trimmed, {
+    partyName: trimmed,
+    partyPosition: String(partyPosition || "").trim(),
+    partyRole: String(partyRole || "").trim(),
+    sourceMatterId: String(sourceMatterId || "").trim(),
+  });
+};
+
+window.openMatterByRef = function (idOrCaseNo, courtName = "", relationLabel = "") {
+  const ref = String(idOrCaseNo || "").trim();
+  if (!ref) return;
+  const parsed = parseCaseNumber(ref);
+  const norm = (parsed?.caseNoNormalized || ref).replace(/\s+/g, "");
+  const found = state.matters.find(
+    (m) => m.id === ref || String(m.caseNo || "").replace(/\s+/g, "") === norm
+  );
+  if (found) {
+    return window.openDetailModal("matter", found.id);
+  }
+  return window.openDetailModal("matter_external", norm, {
+    caseNo: norm,
+    courtName: String(courtName || parsed?.courtName || "서울중앙지방법원").trim(),
+    relationLabel: String(relationLabel || "관련사건").trim(),
+  });
+};
+
+function closeDetailModal(stackId) {
+  const target = getDetailModalEntry(stackId);
+  if (!target) return;
+  if (typeof closeCustomDropdown === "function" && activeCustomDropdown) {
+    closeCustomDropdown(false);
+  }
+  state.detailModalStack = state.detailModalStack.filter((e) => e.stackId !== target.stackId);
+  const root = document.getElementById("detail-modal-stack-root");
+  const winEl = root?.querySelector(`[data-stack-id="${target.stackId}"]`);
+  if (winEl) winEl.remove();
+  if (state.activeWindowId === target.stackId) {
+    const nextTop = [...state.detailModalStack]
+      .filter((e) => !e.hidden)
+      .sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))[0];
+    state.activeWindowId = nextTop ? nextTop.stackId : null;
+  }
+  updateStackBadges();
+}
+
+function closeAllDetailModals() {
+  if (typeof closeCustomDropdown === "function" && activeCustomDropdown) {
+    closeCustomDropdown(false);
+  }
+  state.detailModalStack = [];
+  state.activeWindowId = null;
+  const root = document.getElementById("detail-modal-stack-root");
+  if (root) root.innerHTML = "";
+  renderWindowDock();
 }
 
 window.closeDetailModal = closeDetailModal;
+window.closeAllDetailModals = closeAllDetailModals;
 
-function renderDetailModal() {
-  const card = document.getElementById("detail-modal-card");
-  if (!card || !state.detailModal) return;
+function captureLayerDraft(stackId) {
+  const entry = getDetailModalEntry(stackId);
+  const root = document.getElementById("detail-modal-stack-root");
+  const layer = root?.querySelector(`[data-stack-id="${stackId}"]`);
+  if (!entry || !layer) return;
+  const card = layer.querySelector("[data-detail-card]");
+  const expectedKey = `${entry.kind}:${entry.id}`;
+  if (!card || card.dataset.modalKey !== expectedKey) return;
 
-  if (state.detailModal.kind === "matter") {
+  const val = (form, field) => form.querySelector(`[data-field="${field}"]`)?.value ?? "";
+
+  if (entry.kind === "matter") {
+    const form = layer.querySelector(`#modal-edit-matter-form-${stackId}`);
+    if (!form) return;
+    flushMultiTagInputs(form);
+    entry.draft = {
+      caseNo: val(form, "caseNo"),
+      title: val(form, "title"),
+      subCategory: val(form, "subCategory"),
+      isElectronic: val(form, "isElectronic") === "elec",
+      clientName: val(form, "clientName"),
+      clientPosition: val(form, "clientPosition"),
+      opponentName: val(form, "opponentName"),
+      courtName: val(form, "courtName"),
+      courtDepartment: val(form, "courtDepartment"),
+      retainingLawyer: val(form, "retainingLawyer"),
+      handlingLawyer: val(form, "handlingLawyer"),
+      assistantStaff: val(form, "assistantStaff"),
+      assignedDepartment: val(form, "assignedDepartment"),
+      retainedOn: val(form, "retainedOn"),
+      relatedCaseNo: val(form, "relatedCaseNo"),
+      resultNote: val(form, "resultNote"),
+      spare1: val(form, "spare1"),
+      spare2: val(form, "spare2"),
+    };
+  } else if (entry.kind === "client") {
+    const form = layer.querySelector(`#modal-edit-client-form-${stackId}`);
+    if (!form) return;
+    entry.draft = {
+      type: val(form, "type") || "person",
+      name: val(form, "name"),
+      assignedLawyer: val(form, "assignedLawyer"),
+      companyOrTitle: val(form, "companyOrTitle"),
+      phone: val(form, "phone"),
+      idNumber: val(form, "idNumber"),
+      email: val(form, "email"),
+      address: val(form, "address"),
+      memo: val(form, "memo"),
+    };
+  } else if (entry.kind === "party") {
+    const form = layer.querySelector(`#modal-edit-party-form-${stackId}`);
+    if (!form) return;
+    entry.draft = {
+      type: val(form, "type") || "person",
+      name: val(form, "name"),
+      position: val(form, "position"),
+      phone: val(form, "phone"),
+      idNumber: val(form, "idNumber"),
+      email: val(form, "email"),
+      address: val(form, "address"),
+      companyOrTitle: val(form, "companyOrTitle"),
+      memo: val(form, "memo"),
+    };
+  } else if (entry.kind === "matter_external") {
+    const form = layer.querySelector(`#modal-edit-ext-matter-form-${stackId}`);
+    if (!form) return;
+    flushMultiTagInputs(form);
+    entry.draft = {
+      caseNo: val(form, "caseNo"),
+      title: val(form, "title"),
+      courtName: val(form, "courtName"),
+      courtDepartment: val(form, "courtDepartment"),
+      subCategory: val(form, "subCategory"),
+      isElectronic: val(form, "isElectronic") === "elec",
+      clientName: val(form, "clientName"),
+      opponentName: val(form, "opponentName"),
+    };
+  }
+}
+
+function getLayerCardHtml(entry, idx, total) {
+  const sid = entry.stackId;
+  const stackBadgeHtml = `<span data-stack-badge class="${
+    total > 1 ? "" : "hidden "
+  }rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-300">창 ${
+    idx + 1
+  }/${total}</span>`;
+  const closeAllBtnHtml = `<button type="button" data-stack-close-all onclick="closeAllDetailModals()" title="모든 모달 닫기" class="${
+    total > 1 ? "" : "hidden "
+  }rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800">모두 닫기</button>`;
+
+  if (entry.kind === "matter") {
     const filtered = getFilteredMatters();
-    const idx = filtered.findIndex((x) => x.id === state.detailModal.id);
-    const m = state.matters.find((x) => x.id === state.detailModal.id);
-    if (!m) {
-      closeDetailModal();
-      return;
-    }
+    const mIdx = filtered.findIndex((x) => x.id === entry.id);
+    const m = state.matters.find((x) => x.id === entry.id);
+    if (!m) return null;
+
     const clientP = m.parties.find((p) => p.role === "의뢰인");
     const oppP = m.parties.filter((p) => p.role === "상대방");
-    const hasPrev = idx > 0;
-    const hasNext = idx >= 0 && idx < filtered.length - 1;
+    const hasPrev = mIdx > 0;
+    const hasNext = mIdx >= 0 && mIdx < filtered.length - 1;
+    const d = entry.draft || {};
+    const valSubCat = d.subCategory ?? m.subCategory;
+    const valElec = d.isElectronic !== undefined ? d.isElectronic : Boolean(m.isElectronic);
 
-    card.innerHTML = `
-      <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-4">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(m.caseNo)}</span>
-            ${m.isElectronic ? '<span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">ELEC</span>' : ""}
-            <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>
-          </div>
-          <h2 class="mt-1 truncate text-base font-semibold text-white">${escapeHtml(m.title)}</h2>
-          <p class="text-xs text-slate-400">${escapeHtml([m.courtName, m.courtDepartment].filter(Boolean).join(" · ") || "계속기관 미지정")}</p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          <button type="button" ${!hasPrev ? "disabled" : ""} onclick="navigateMatterModal(-1)" title="이전 행 (↑)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↑</button>
-          <button type="button" ${!hasNext ? "disabled" : ""} onclick="navigateMatterModal(1)" title="다음 행 (↓)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↓</button>
-          <button type="button" onclick="closeDetailModal()" title="닫기 (ESC)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
-        </div>
-      </div>
-
-      <div class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
-        ${
-          state.detailModal.editing
-            ? `
-          <form id="modal-edit-matter-form" onsubmit="saveMatterModalEdit(event, '${m.id}')" class="space-y-4">
-            <div class="grid gap-3 sm:grid-cols-3 text-xs">
-              <div><label class="mb-1 block text-slate-400">사건번호</label><input id="mm-caseno" value="${escapeHtml(m.caseNo)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">사건명 *</label><input id="mm-title" required value="${escapeHtml(m.title)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">소분류 / 전자</label><div class="flex gap-2"><select id="mm-subcat" class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-white">${["민사","상사","형사","가사","행정","기타"].map((s)=>`<option value="${s}" ${m.subCategory===s?"selected":""}>${s}</option>`).join("")}</select><label class="flex items-center gap-1 text-slate-200"><input id="mm-elec" type="checkbox" ${m.isElectronic?"checked":""} /> ELEC</label></div></div>
-              <div><label class="mb-1 block text-slate-400">의뢰인</label><input id="mm-client" value="${escapeHtml(clientP?.name || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">의)지위</label><input id="mm-cpos" value="${escapeHtml(clientP?.position || m.clientPosition || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">상대방</label><input id="mm-opp" value="${escapeHtml(oppP.map((p)=>p.name).join(", "))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">계속기관</label><input id="mm-court" value="${escapeHtml(m.courtName || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">계속부서</label><input id="mm-dept" value="${escapeHtml(m.courtDepartment || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">관리번호</label><input id="mm-mgmt" value="${escapeHtml(m.managementNo || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">수임</label><input id="mm-ret" value="${escapeHtml(m.retainingLawyer || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">수행</label><input id="mm-hand" value="${escapeHtml(m.handlingLawyer || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">보조</label><input id="mm-asst" value="${escapeHtml(m.assistantStaff || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">담당부서</label><input id="mm-adep" value="${escapeHtml(m.assignedDepartment || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">수임일</label><input id="mm-ro" type="date" value="${escapeHtml(m.retainedOn || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">관련사건</label><input id="mm-rel" value="${escapeHtml(m.relatedCaseNo || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">특이[결과]</label><input id="mm-res" value="${escapeHtml(m.resultNote || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">Spare1</label><input id="mm-s1" value="${escapeHtml(m.spare1 || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-              <div><label class="mb-1 block text-slate-400">Spare2</label><input id="mm-s2" value="${escapeHtml(m.spare2 || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+    return {
+      modalKey: `matter:${m.id}`,
+      maxWidth: "max-w-4xl",
+      html: `
+        <div data-win-drag-handle="1" class="lv-win-titlebar flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-3.5">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              ${stackBadgeHtml}
+              <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(m.caseNo)}</span>
+              ${
+                m.isElectronic
+                  ? '<span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">전자소송</span>'
+                  : '<span class="rounded border border-slate-700/70 bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">종이소송</span>'
+              }
+              <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">${escapeHtml(m.subCategory)}</span>
             </div>
-          </form>`
-            : `
+            <h2 class="mt-1 truncate text-base font-semibold text-white">${escapeHtml(m.title)}</h2>
+            <p class="text-xs text-slate-400">${escapeHtml([formatMultiTags(m.courtName), formatMultiTags(m.courtDepartment)].filter(Boolean).join(" · ") || "기관 미지정")}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            ${closeAllBtnHtml}
+            <button type="button" ${!hasPrev ? "disabled" : ""} onclick="navigateMatterModal(-1, '${sid}')" title="이전 행 (↑)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↑</button>
+            <button type="button" ${!hasNext ? "disabled" : ""} onclick="navigateMatterModal(1, '${sid}')" title="다음 행 (↓)" class="rounded-lg border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-35">↓</button>
+            <button type="button" onclick="hideDetailWindow('${sid}')" title="창 가리기 (하단 바에서 다시 열기)" aria-label="창 가리기" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white">—</button>
+            <button type="button" onclick="closeDetailModal('${sid}')" title="닫기 (ESC)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+          </div>
+        </div>
+
+        <div data-scroll-key="win-body-${sid}" class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap gap-1.5">
-              ${m.parties.map((p) => `<span class="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-200">${escapeHtml(p.position || p.role)}: <strong>${escapeHtml(p.name)}</strong></span>`).join("")}
+              ${m.parties
+                .map(
+                  (p) => `<button type="button" onclick="openPartyModal(decodeURIComponent('${encArg(p.name)}'), decodeURIComponent('${encArg(p.position || "")}'), decodeURIComponent('${encArg(p.role || "")}'), '${m.id}')" title="클릭하여 당사자·의뢰인 정보 모달 열기" class="lv-interactive-item rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-emerald-500/60 hover:text-emerald-200">${escapeHtml(p.position || p.role)}: <strong>${escapeHtml(p.name)}</strong></button>`
+                )
+                .join("")}
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="toggleModalAddHearing()" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500">+ 기일 직접 추가</button>
-              <button type="button" onclick="simulateCourtSync('${m.id}')" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">↻ 지금 법원 동기화</button>
-              <button type="button" onclick="openMatter('${m.id}')" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500">전체 페이지 →</button>
+              <button type="button" onclick="toggleModalAddHearing('${sid}')" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-200 hover:border-slate-500">+ 기일 직접 추가</button>
+              <button type="button" onclick="simulateCourtSync('${m.id}')" class="h-8 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700">↻ 전자소송 동기화</button>
+              <button type="button" onclick="openMatter('${m.id}')" class="h-8 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-200 hover:border-slate-500">전체 페이지 →</button>
             </div>
           </div>
 
           ${
-            state.detailModal.showAddHearing
-              ? `<form onsubmit="addModalHearing(event, '${m.id}')" class="grid gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:grid-cols-5">
-                  <input id="mh-type" required placeholder="기일명" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
-                  <input id="mh-date" required type="date" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
-                  <input id="mh-time" type="time" value="10:00" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
-                  <input id="mh-room" placeholder="법정/장소" class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" />
-                  <button type="submit" class="rounded bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">추가</button>
+            entry.showAddHearing
+              ? `<form onsubmit="addModalHearing(event, '${m.id}', '${sid}')" class="grid gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:grid-cols-5">
+                  <input data-hfield="type" required placeholder="기일명" class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs text-white" />
+                  <input data-hfield="date" required type="date" class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs text-white" />
+                  <input data-hfield="time" type="time" value="10:00" class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs text-white" />
+                  <input data-hfield="room" placeholder="법정/장소" class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs text-white" />
+                  <button type="submit" class="h-9 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500">추가</button>
                 </form>`
               : ""
           }
@@ -4922,17 +6367,18 @@ function renderDetailModal() {
                 : m.hearings
                     .map(
                       (h) => `
-                  <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2.5 text-xs ${h.changeState !== "confirmed" ? "border-l-4 border-l-amber-500" : ""}">
+                  <div class="lv-interactive-item flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2.5 text-xs ${h.changeState !== "confirmed" ? "border-l-4 border-l-amber-500" : ""}">
                     <div>
-                      <div class="flex items-center gap-1.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-semibold text-white">${escapeHtml(h.hearingType)}</span>
                         <span class="rounded px-1.5 py-0.5 text-[10px] ${h.changeState === "confirmed" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/20 text-amber-300"}">${h.changeState === "confirmed" ? "확인완료" : h.changeState === "updated" ? "변경됨" : "신규"}</span>
+                        ${renderCourtSyncItemChipHtml(m.id, h.lastSyncedAt || m.lastCourtSyncedAt, h.hearingType)}
                       </div>
                       <p class="mt-0.5 tabular-nums text-slate-400">${formatKst(h.scheduledAt)} · ${escapeHtml(h.courtroom || "장소 미정")}</p>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      ${h.changeState !== "confirmed" ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500">Ack</button>` : ""}
-                      <button type="button" onclick="deleteModalHearing('${m.id}', '${h.id}')" class="rounded border border-rose-500/30 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>
+                      ${h.changeState !== "confirmed" ? `<button type="button" onclick="ackDemoHearing('${m.id}', '${h.id}')" class="h-8 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-medium text-white hover:bg-emerald-500">기일을 확인합니다</button>` : ""}
+                      <button type="button" onclick="deleteModalHearing('${m.id}', '${h.id}', '${sid}')" class="h-8 rounded-lg border border-rose-500/30 px-2 text-[11px] text-rose-300 hover:bg-rose-500/15">삭제</button>
                     </div>
                   </div>`
                     )
@@ -4940,187 +6386,497 @@ function renderDetailModal() {
             }
           </div>
 
-          <dl class="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs sm:grid-cols-3">
-            <div><dt class="text-[11px] text-slate-500">수임 / 수행 / 보조</dt><dd class="text-slate-200">${escapeHtml(m.retainingLawyer || "-")} / ${escapeHtml(m.handlingLawyer || "-")} / ${escapeHtml(m.assistantStaff || "-")}</dd></div>
-            <div><dt class="text-[11px] text-slate-500">담당부서 / 수임일</dt><dd class="tabular-nums text-slate-200">${escapeHtml(m.assignedDepartment || "-")} / ${escapeHtml(m.retainedOn || "-")}</dd></div>
-            <div><dt class="text-[11px] text-slate-500">키값 / 관리번호</dt><dd class="font-mono tabular-nums text-slate-200">${escapeHtml(m.externalKey || "-")} / ${escapeHtml(m.managementNo || "-")}</dd></div>
-            <div><dt class="text-[11px] text-slate-500">등록일 / 등록인</dt><dd class="tabular-nums text-slate-200">${escapeHtml(m.registeredAt || "-")} / ${escapeHtml(m.registeredByName || "-")}</dd></div>
-            <div><dt class="text-[11px] text-slate-500">관련사건</dt><dd class="font-mono text-slate-200">${escapeHtml(m.relatedCaseNo || "-")}</dd></div>
-            <div><dt class="text-[11px] text-slate-500">특이[결과]</dt><dd class="text-slate-200">${escapeHtml(m.resultNote || "-")}</dd></div>
-            <div class="col-span-2 sm:col-span-3"><dt class="text-[11px] text-slate-500">Spare1 / Spare2</dt><dd class="text-slate-300">${escapeHtml(m.spare1 || "-")} / ${escapeHtml(m.spare2 || "-")}</dd></div>
-          </dl>
+          <form id="modal-edit-matter-form-${sid}" onsubmit="saveMatterModalEdit(event, '${m.id}', '${sid}')" class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <h3 class="text-xs font-semibold text-slate-200">사건 상세 정보 (바로 수정 가능)</h3>
+              <span class="font-mono text-[11px] text-slate-400">관리번호: ${escapeHtml(m.managementNo || "-")} (자동 부여) · 등록: ${escapeHtml(m.registeredAt || "-")} (${escapeHtml(m.registeredByName || "-")})</span>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3 text-xs">
+              <div><label class="mb-1 block text-slate-400">사건번호</label><input data-field="caseNo" value="${escapeHtml(d.caseNo ?? m.caseNo)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">사건명 *</label><input data-field="title" required value="${escapeHtml(d.title ?? m.title)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">소분류 / 소송방식</label><div class="flex gap-2"><select id="${sid}-mm-subcat" data-field="subCategory" class="h-9 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 text-white">${["민사","상사","형사","가사","행정","기타"].map((s)=>`<option value="${s}" ${valSubCat===s?"selected":""}>${s}</option>`).join("")}</select><select id="${sid}-mm-elec" data-field="isElectronic" class="h-9 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 text-white"><option value="elec" ${valElec?"selected":""}>전자소송</option><option value="paper" ${!valElec?"selected":""}>종이소송</option></select></div></div>
+              <div><label class="mb-1 block text-slate-400">의뢰인</label><input data-field="clientName" value="${escapeHtml(d.clientName ?? (clientP?.name || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">의)지위</label><input data-field="clientPosition" value="${escapeHtml(d.clientPosition ?? (clientP?.position || m.clientPosition || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">상대방</label><input data-field="opponentName" value="${escapeHtml(d.opponentName ?? oppP.map((p)=>p.name).join(", "))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div class="sm:col-span-3 grid gap-3 sm:grid-cols-2">
+                <div><label class="mb-1 block text-slate-400">법원·공소청·경찰 등 기관 (복수 입력)</label>${renderMultiTagInputHtml("courtName", d.courtName ?? (m.courtName || ""), "예: 서울중앙지방법원, 공소청, 서초경찰서 (Enter/쉼표)", sid)}</div>
+                <div><label class="mb-1 block text-slate-400">담당부·재판장·주심판사·주임검사·담당수사관 등 (복수 입력)</label>${renderMultiTagInputHtml("courtDepartment", d.courtDepartment ?? (m.courtDepartment || ""), "예: 민사합의 제15부, 주심판사, 주임검사 (Enter/쉼표)", sid)}</div>
+              </div>
+              <div>
+                <label class="mb-1 block text-slate-400">관리번호 (자동 부여)</label>
+                <div
+                  class="flex h-9 w-full items-center justify-between rounded-lg border border-slate-700 bg-slate-900/70 px-2.5 font-mono text-slate-300"
+                  title="시스템이 자동 부여하며 수정할 수 없습니다."
+                >
+                  <span>${escapeHtml(m.managementNo || "-")}</span>
+                  <span class="text-[10px] text-slate-400">수정 불가</span>
+                </div>
+              </div>
+              <div><label class="mb-1 block text-slate-400">수임</label><input data-field="retainingLawyer" value="${escapeHtml(d.retainingLawyer ?? (m.retainingLawyer || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">수행</label><input data-field="handlingLawyer" value="${escapeHtml(d.handlingLawyer ?? (m.handlingLawyer || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">보조</label><input data-field="assistantStaff" value="${escapeHtml(d.assistantStaff ?? (m.assistantStaff || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">담당부서</label><input data-field="assignedDepartment" value="${escapeHtml(d.assignedDepartment ?? (m.assignedDepartment || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">수임일</label><input data-field="retainedOn" type="date" value="${escapeHtml(d.retainedOn ?? (m.retainedOn || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">관련사건</label><input data-field="relatedCaseNo" value="${escapeHtml(d.relatedCaseNo ?? (m.relatedCaseNo || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">특이[결과]</label><input data-field="resultNote" value="${escapeHtml(d.resultNote ?? (m.resultNote || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">Spare1</label><input data-field="spare1" value="${escapeHtml(d.spare1 ?? (m.spare1 || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">Spare2</label><input data-field="spare2" value="${escapeHtml(d.spare2 ?? (m.spare2 || ""))}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+            </div>
+          </form>
 
-          ${renderMatterCourtWidgetsHtml(m)}`
-        }
-      </div>
+          ${renderMatterCourtWidgetsHtml(m, entry.courtTab)}
+        </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
-        <div>
-          ${
-            state.detailModal.confirmDelete
-              ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteMatter('${m.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">확인 삭제</button><button type="button" onclick="setDetailConfirmDelete(false)" class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300">취소</button></div>`
-              : `<button type="button" onclick="setDetailConfirmDelete(true)" class="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15">사건 삭제</button>`
-          }
-        </div>
-        <div class="flex gap-2">
-          ${
-            state.detailModal.editing
-              ? `<button type="button" onclick="setDetailEditing(false)" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">취소</button>
-                 <button type="submit" form="modal-edit-matter-form" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">변경 저장</button>`
-              : `<button type="button" onclick="setDetailEditing(true)" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">✎ 사건 수정</button>`
-          }
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  // Client Detail Modal
-  const c = state.clients.find((x) => x.id === state.detailModal.id);
-  if (!c) {
-    closeDetailModal();
-    return;
-  }
-  const isRevealed = Boolean(state.revealedClients[c.id]);
-  const linked = getClientLinkedMatters(c);
-  const assignedLawyer = getClientAssignedLawyerLabel(c);
-
-  card.innerHTML = `
-    <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-4">
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>
-          <h2 class="text-base font-semibold text-white">${escapeHtml(c.name)}</h2>
-          <span class="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">담당: ${escapeHtml(assignedLawyer)}</span>
-        </div>
-        <p class="mt-0.5 text-xs text-slate-400">원문 열람·수정 시 감사로그가 즉시 기록됩니다.</p>
-      </div>
-      <button type="button" onclick="closeDetailModal()" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
-    </div>
-
-    <div class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
-      ${
-        state.detailModal.editing
-          ? `
-        <form id="modal-edit-client-form" onsubmit="saveClientModalEdit(event, '${c.id}')" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="mb-1 block text-slate-400">구분</label><select id="mc-type" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"><option value="person" ${c.type==="person"?"selected":""}>개인</option><option value="corp" ${c.type==="corp"?"selected":""}>법인</option></select></div>
-            <div><label class="mb-1 block text-slate-400">성명/법인명 *</label><input id="mc-name" required value="${escapeHtml(c.name)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="mb-1 block text-slate-400">담당 변호사</label><input id="mc-lawyer" value="${escapeHtml(c.assignedLawyer || "")}" placeholder="예: 이소속 변호사" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-            <div><label class="mb-1 block text-slate-400">소속 · 직책</label><input id="mc-company" value="${escapeHtml(c.companyOrTitle || "")}" placeholder="소속·직책/유입경로" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="mb-1 block text-slate-400">연락처 (변경 시 입력)</label><input id="mc-phone" placeholder="${escapeHtml(c.phoneMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
-            <div><label class="mb-1 block text-slate-400">식별번호 (변경 시 입력)</label><input id="mc-id" placeholder="${escapeHtml(c.idMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="mb-1 block text-slate-400">이메일</label><input id="mc-email" type="email" value="${escapeHtml(c.email || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-            <div><label class="mb-1 block text-slate-400">주소</label><input id="mc-address" value="${escapeHtml(c.address || "")}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
-          </div>
-          <div><label class="mb-1 block text-slate-400">메모</label><textarea id="mc-memo" rows="3" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">${escapeHtml(c.memo || "")}</textarea></div>
-        </form>`
-          : `
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs">
-          <div class="space-y-1">
-            <p class="text-slate-400">연락처: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.phone) : escapeHtml(c.phoneMasked)}</strong></p>
-            <p class="text-slate-400">주민/사업자번호: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.idNumber) : escapeHtml(c.idMasked)}</strong></p>
-          </div>
-          <button type="button" onclick="toggleRevealPii('${c.id}')" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
-            ${isRevealed ? "다시 가리기" : "👁 원문 보기 (로그기록)"}
-          </button>
-        </div>
-        <dl class="grid gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-xs sm:grid-cols-2">
-          <div><dt class="text-[11px] text-slate-500">담당 변호사</dt><dd class="mt-0.5 font-medium text-sky-300">${escapeHtml(assignedLawyer)}</dd></div>
-          <div><dt class="text-[11px] text-slate-500">소속 · 직책</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.companyOrTitle || "-")}</dd></div>
-          <div><dt class="text-[11px] text-slate-500">이메일</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.email || "-")}</dd></div>
-          <div><dt class="text-[11px] text-slate-500">주소</dt><dd class="mt-0.5 text-slate-200">${escapeHtml(c.address || "-")}</dd></div>
-        </dl>
-        <div>
-          <p class="mb-1 text-xs font-semibold text-slate-300">메모</p>
-          <p class="rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-xs text-slate-300">${escapeHtml(c.memo || "등록된 메모가 없습니다.")}</p>
-        </div>
-        <div>
-          <p class="mb-2 text-xs font-semibold text-slate-300">담당 · 연결된 사건 (${linked.length}건)</p>
-          <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+          <div>
             ${
-              linked.length === 0
-                ? '<p class="text-xs text-slate-500">연결된 사건이 없습니다.</p>'
-                : linked
-                    .map(
-                      (lm) => `
-                  <button type="button" onclick="openDetailModal('matter', '${lm.id}')" class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left text-xs hover:border-emerald-500/50">
-                    <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)} <span class="text-slate-500">(${escapeHtml(lm.handlingLawyer || "-")})</span></span>
-                    <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(lm.clientPosition || "의뢰인")}</span>
-                  </button>`
-                    )
-                    .join("")
+              entry.confirmDelete
+                ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteMatter('${m.id}')" class="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white">삭제합니다</button><button type="button" onclick="setDetailConfirmDelete(false, '${sid}')" class="h-9 rounded-lg border border-slate-700 px-2.5 text-xs text-slate-300">취소</button></div>`
+                : `<button type="button" onclick="setDetailConfirmDelete(true, '${sid}')" class="h-9 rounded-lg border border-rose-500/40 px-3 text-xs text-rose-300 hover:bg-rose-500/15">사건 삭제</button>`
             }
           </div>
-        </div>`
-      }
-    </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeDetailModal('${sid}')" class="h-9 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800">닫기</button>
+            <button type="submit" form="modal-edit-matter-form-${sid}" class="h-9 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500">변경 저장</button>
+          </div>
+        </div>
+      `,
+    };
+  }
 
-    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
-      <div>
-        ${
-          state.detailModal.confirmDelete
-            ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteClient('${c.id}')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">확인 삭제</button><button type="button" onclick="setDetailConfirmDelete(false)" class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300">취소</button></div>`
-            : `<button type="button" onclick="setDetailConfirmDelete(true)" class="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/15">고객 삭제</button>`
-        }
+  if (entry.kind === "client") {
+    const c = state.clients.find((x) => x.id === entry.id);
+    if (!c) return null;
+    const isRevealed = Boolean(state.revealedClients[c.id]);
+    const linked = getClientLinkedMatters(c);
+    const assignedLawyer = getClientAssignedLawyerLabel(c);
+    const d = entry.draft || {};
+    const valType = d.type ?? c.type;
+
+    return {
+      modalKey: `client:${c.id}`,
+      maxWidth: "max-w-3xl",
+      html: `
+        <div data-win-drag-handle="1" class="lv-win-titlebar flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-3.5">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${stackBadgeHtml}
+              <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] ${c.type === "corp" ? "text-emerald-300" : "text-slate-300"}">${c.type === "corp" ? "법인" : "개인"}</span>
+              <h2 class="text-base font-semibold text-white">${escapeHtml(c.name)}</h2>
+              <span class="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">담당: ${escapeHtml(assignedLawyer)}</span>
+            </div>
+            <p class="mt-0.5 text-xs text-slate-400">연락처·주민/사업자번호는 암호화되어 안전하게 보호됩니다.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${closeAllBtnHtml}
+            <button type="button" onclick="hideDetailWindow('${sid}')" title="창 가리기 (하단 바에서 다시 열기)" aria-label="창 가리기" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white">—</button>
+            <button type="button" onclick="closeDetailModal('${sid}')" title="닫기 (ESC)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+          </div>
+        </div>
+
+        <div data-scroll-key="win-body-${sid}" class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs">
+            <div class="space-y-1">
+              <p class="text-slate-400">연락처: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.phone) : escapeHtml(c.phoneMasked)}</strong></p>
+              <p class="text-slate-400">주민/사업자번호: <strong class="font-mono ${isRevealed ? "text-emerald-300" : "text-white"}">${isRevealed ? escapeHtml(c.idNumber) : escapeHtml(c.idMasked)}</strong></p>
+            </div>
+            <button type="button" onclick="toggleRevealPii('${c.id}')" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500 hover:text-emerald-300">
+              ${isRevealed ? "다시 가리기" : `${LV_ICONS.eye}<span>원문 보기</span>`}
+            </button>
+          </div>
+
+          <form id="modal-edit-client-form-${sid}" onsubmit="saveClientModalEdit(event, '${c.id}', '${sid}')" class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 class="text-xs font-semibold text-slate-200">고객 정보 (바로 수정 가능)</h3>
+              <span class="text-[11px] text-slate-400">변경 후 하단 ‘암호화 저장’을 누르세요</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">구분</label><select id="${sid}-mc-type" data-field="type" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"><option value="person" ${valType==="person"?"selected":""}>개인</option><option value="corp" ${valType==="corp"?"selected":""}>법인</option></select></div>
+              <div><label class="mb-1 block text-slate-400">성명/법인명 *</label><input data-field="name" required value="${escapeHtml(d.name ?? c.name)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">담당 변호사</label><input data-field="assignedLawyer" value="${escapeHtml(d.assignedLawyer ?? (c.assignedLawyer || ""))}" placeholder="예: 이소속 변호사" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">소속 · 직책</label><input data-field="companyOrTitle" value="${escapeHtml(d.companyOrTitle ?? (c.companyOrTitle || ""))}" placeholder="소속·직책/유입경로" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">연락처 (변경 시 입력)</label><input data-field="phone" value="${escapeHtml(d.phone ?? "")}" placeholder="${escapeHtml(isRevealed ? c.phone : c.phoneMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">식별번호 (변경 시 입력)</label><input data-field="idNumber" value="${escapeHtml(d.idNumber ?? "")}" placeholder="${escapeHtml(isRevealed ? c.idNumber : c.idMasked)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">이메일</label><input data-field="email" type="email" value="${escapeHtml(d.email ?? (c.email || ""))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">주소</label><input data-field="address" value="${escapeHtml(d.address ?? (c.address || ""))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div><label class="mb-1 block text-slate-400">메모</label><textarea data-field="memo" rows="3" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">${escapeHtml(d.memo ?? (c.memo || ""))}</textarea></div>
+          </form>
+
+          <div>
+            <p class="mb-2 text-xs font-semibold text-slate-300">담당 · 연결된 사건 (${linked.length}건)</p>
+            <div class="space-y-1.5">
+              ${
+                linked.length === 0
+                  ? '<p class="text-xs text-slate-500">연결된 사건이 없습니다.</p>'
+                  : linked
+                      .map(
+                        (lm) => `
+                    <button type="button" onclick="openDetailModal('matter', '${lm.id}')" class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left text-xs hover:border-emerald-500/50">
+                      <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)} <span class="text-slate-500">(${escapeHtml(lm.handlingLawyer || "-")})</span></span>
+                      <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(lm.clientPosition || "의뢰인")}</span>
+                    </button>`
+                      )
+                      .join("")
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+          <div>
+            ${
+              entry.confirmDelete
+                ? `<div class="flex items-center gap-2"><span class="text-xs text-rose-300">정말 삭제할까요?</span><button type="button" onclick="confirmDeleteClient('${c.id}')" class="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white">삭제합니다</button><button type="button" onclick="setDetailConfirmDelete(false, '${sid}')" class="h-9 rounded-lg border border-slate-700 px-2.5 text-xs text-slate-300">취소</button></div>`
+                : `<button type="button" onclick="setDetailConfirmDelete(true, '${sid}')" class="h-9 rounded-lg border border-rose-500/40 px-3 text-xs text-rose-300 hover:bg-rose-500/15">고객 삭제</button>`
+            }
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeDetailModal('${sid}')" class="h-9 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800">닫기</button>
+            <button type="submit" form="modal-edit-client-form-${sid}" class="h-9 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500">암호화 저장</button>
+          </div>
+        </div>
+      `,
+    };
+  }
+
+  if (entry.kind === "party") {
+    const pName = entry.extra?.partyName || entry.id;
+    const saved = state.partyProfiles[pName] || {};
+    const relatedMatters = state.matters.filter((m) =>
+      m.parties.some((p) => p.name.trim() === pName)
+    );
+    const roleLabel = entry.extra?.partyPosition || entry.extra?.partyRole || "상대방";
+    const d = entry.draft || {};
+    const valType = d.type ?? saved.type ?? (pName.includes("주식회사") || pName.includes("(주)") ? "corp" : "person");
+
+    return {
+      modalKey: `party:${entry.id}`,
+      maxWidth: "max-w-3xl",
+      html: `
+        <div data-win-drag-handle="1" class="lv-win-titlebar flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-3.5">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${stackBadgeHtml}
+              <span class="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-300">${escapeHtml(roleLabel)}</span>
+              <h2 class="text-base font-semibold text-white">${escapeHtml(pName)}</h2>
+              <span class="rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-[10px] text-slate-300">사건 당사자 (미등록 고객)</span>
+            </div>
+            <p class="mt-0.5 text-xs text-slate-400">당사자 정보를 수정하거나 암호화 고객(의뢰인) DB로 바로 등록할 수 있습니다.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${closeAllBtnHtml}
+            <button type="button" onclick="hideDetailWindow('${sid}')" title="창 가리기 (하단 바에서 다시 열기)" aria-label="창 가리기" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white">—</button>
+            <button type="button" onclick="closeDetailModal('${sid}')" title="닫기 (ESC)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+          </div>
+        </div>
+
+        <div data-scroll-key="win-body-${sid}" class="custom-scroll flex-1 space-y-5 overflow-y-auto p-6">
+          <form id="modal-edit-party-form-${sid}" onsubmit="savePartyModalEdit(event, '${sid}')" class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 class="text-xs font-semibold text-slate-200">당사자 정보 (바로 수정 가능)</h3>
+              <span class="text-[11px] text-slate-400">수정 내용은 연관 사건 당사자에도 반영됩니다</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">구분</label><select id="${sid}-mp-type" data-field="type" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"><option value="person" ${valType==="person"?"selected":""}>개인</option><option value="corp" ${valType==="corp"?"selected":""}>법인</option></select></div>
+              <div><label class="mb-1 block text-slate-400">당사자명 *</label><input data-field="name" required value="${escapeHtml(d.name ?? pName)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">지위 / 역할</label><input data-field="position" value="${escapeHtml(d.position ?? roleLabel)}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">소속 · 직책 / 대리인</label><input data-field="companyOrTitle" value="${escapeHtml(d.companyOrTitle ?? (saved.companyOrTitle || ""))}" placeholder="소속·직책 또는 상대 대리인" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">연락처</label><input data-field="phone" value="${escapeHtml(d.phone ?? (saved.phone || ""))}" placeholder="010-0000-0000" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">식별번호 / 사업자번호</label><input data-field="idNumber" value="${escapeHtml(d.idNumber ?? (saved.idNumber || ""))}" placeholder="생년월일 또는 사업자번호" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="mb-1 block text-slate-400">이메일</label><input data-field="email" type="email" value="${escapeHtml(d.email ?? (saved.email || ""))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+              <div><label class="mb-1 block text-slate-400">송달주소</label><input data-field="address" value="${escapeHtml(d.address ?? (saved.address || ""))}" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" /></div>
+            </div>
+            <div><label class="mb-1 block text-slate-400">메모 / 특이사항</label><textarea data-field="memo" rows="2" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-white">${escapeHtml(d.memo ?? (saved.memo || ""))}</textarea></div>
+          </form>
+
+          <div>
+            <p class="mb-2 text-xs font-semibold text-slate-300">관련 사건 (${relatedMatters.length}건)</p>
+            <div class="space-y-1.5">
+              ${
+                relatedMatters.length === 0
+                  ? '<p class="text-xs text-slate-500">관련 사건이 없습니다.</p>'
+                  : relatedMatters
+                      .map((lm) => {
+                        const mp = lm.parties.find((p) => p.name.trim() === pName);
+                        return `
+                    <button type="button" onclick="openDetailModal('matter', '${lm.id}')" class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-left text-xs hover:border-emerald-500/50">
+                      <span><strong class="font-mono text-emerald-300">${escapeHtml(lm.caseNo)}</strong> · ${escapeHtml(lm.title)} <span class="text-slate-500">(${escapeHtml(lm.handlingLawyer || "-")})</span></span>
+                      <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">${escapeHtml(mp?.position || mp?.role || "당사자")}</span>
+                    </button>`;
+                      })
+                      .join("")
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+          <button type="button" onclick="promotePartyToClient('${sid}')" class="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20">
+            + 고객(의뢰인) DB에 등록
+          </button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeDetailModal('${sid}')" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">닫기</button>
+            <button type="submit" form="modal-edit-party-form-${sid}" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">당사자 정보 저장</button>
+          </div>
+        </div>
+      `,
+    };
+  }
+
+  // External court-only related matter quick registration modal
+  const extCaseNo = entry.extra?.caseNo || entry.id;
+  const extCourt = entry.extra?.courtName || "서울중앙지방법원";
+  const extRel = entry.extra?.relationLabel || "관련사건";
+  const d = entry.draft || {};
+  const valSubCat = d.subCategory ?? "민사";
+  const valElec = d.isElectronic !== undefined ? d.isElectronic : true;
+
+  return {
+    modalKey: `matter_external:${entry.id}`,
+    maxWidth: "max-w-2xl",
+    html: `
+      <div data-win-drag-handle="1" class="lv-win-titlebar flex items-start justify-between gap-4 border-b border-slate-800 px-6 py-3.5">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            ${stackBadgeHtml}
+            <span class="rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-300">${escapeHtml(extRel)}</span>
+            <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(extCaseNo)}</span>
+          </div>
+          <h2 class="mt-1 text-base font-semibold text-white">미등록 관련사건 · 법원 연동 등록</h2>
+          <p class="text-xs text-slate-400">${escapeHtml(extCourt)} 사건을 바로 수정·저장해 내 사건 목록에 등록할 수 있습니다.</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          ${closeAllBtnHtml}
+          <button type="button" onclick="hideDetailWindow('${sid}')" title="창 가리기 (하단 바에서 다시 열기)" aria-label="창 가리기" class="rounded-lg px-2 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white">—</button>
+          <button type="button" onclick="closeDetailModal('${sid}')" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+        </div>
       </div>
-      <div class="flex gap-2">
-        ${
-          state.detailModal.editing
-            ? `<button type="button" onclick="setDetailEditing(false)" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">취소</button>
-               <button type="submit" form="modal-edit-client-form" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">암호화 저장</button>`
-            : `<button type="button" onclick="setDetailEditing(true)" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500">✎ 정보 수정</button>`
-        }
+
+      <div data-scroll-key="win-body-${sid}" class="custom-scroll flex-1 overflow-y-auto p-6">
+        <form id="modal-edit-ext-matter-form-${sid}" onsubmit="saveExternalMatterFromModal(event, '${sid}')" class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="mb-1 block text-slate-400">사건번호 *</label><input data-field="caseNo" required value="${escapeHtml(d.caseNo ?? extCaseNo)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 font-mono text-white" /></div>
+            <div><label class="mb-1 block text-slate-400">사건명 *</label><input data-field="title" required value="${escapeHtml(d.title ?? `${extCaseNo} ${extRel}`)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
+            <div><label class="mb-1 block text-slate-400">법원·공소청·경찰 등 기관 (복수 입력)</label>${renderMultiTagInputHtml("courtName", d.courtName ?? extCourt, "예: 서울중앙지방법원, 공소청 (Enter/쉼표)", sid)}</div>
+            <div><label class="mb-1 block text-slate-400">담당부·재판장·주심판사·주임검사·담당수사관 등 (복수 입력)</label>${renderMultiTagInputHtml("courtDepartment", d.courtDepartment ?? "", "예: 민사제1부, 주심판사, 주임검사 (Enter/쉼표)", sid)}</div>
+            <div><label class="mb-1 block text-slate-400">소분류 / 소송방식</label><div class="flex gap-2"><select id="${sid}-em-subcat" data-field="subCategory" class="h-9 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 text-white">${["민사","상사","형사","가사","행정","기타"].map((s)=>`<option value="${s}" ${valSubCat===s?"selected":""}>${s}</option>`).join("")}</select><select id="${sid}-em-elec" data-field="isElectronic" class="h-9 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2 text-white"><option value="elec" ${valElec?"selected":""}>전자소송</option><option value="paper" ${!valElec?"selected":""}>종이소송</option></select></div></div>
+            <div><label class="mb-1 block text-slate-400">의뢰인 / 상대방</label><div class="grid grid-cols-2 gap-1.5"><input data-field="clientName" value="${escapeHtml(d.clientName ?? "")}" placeholder="의뢰인" class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /><input data-field="opponentName" value="${escapeHtml(d.opponentName ?? "")}" placeholder="상대방" class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div></div>
+          </div>
+        </form>
       </div>
-    </div>
-  `;
+
+      <div class="flex items-center justify-end gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
+        <button type="button" onclick="closeDetailModal('${sid}')" class="h-9 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800">닫기</button>
+        <button type="submit" form="modal-edit-ext-matter-form-${sid}" class="h-9 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500">사건 목록에 등록</button>
+      </div>
+    `,
+  };
 }
 
-window.navigateMatterModal = function (delta) {
+function attachWindowPointerBehaviors(winEl, stackId) {
+  const dirs = ["n", "s", "e", "w", "nw", "ne", "se", "sw"];
+  dirs.forEach((dir) => {
+    const handle = document.createElement("div");
+    handle.className = `lv-win-resize-handle lv-win-resize-${dir}`;
+    handle.dataset.resizeDir = dir;
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const entry = getDetailModalEntry(stackId);
+      if (!entry) return;
+      window.focusDetailWindow(stackId);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startRect = { ...entry.rect };
+      document.body.classList.add("lv-window-dragging");
+
+      const onMove = (mv) => {
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const nextRect = resizePreviewWindowRect(
+          startRect,
+          dir,
+          mv.clientX - startX,
+          mv.clientY - startY,
+          vw,
+          vh
+        );
+        entry.rect = nextRect;
+        applyWindowRectToDom(winEl, nextRect);
+      };
+      const onUp = () => {
+        document.body.classList.remove("lv-window-dragging");
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    });
+    winEl.appendChild(handle);
+  });
+
+  winEl.addEventListener("pointerdown", (e) => {
+    const entry = getDetailModalEntry(stackId);
+    if (!entry) return;
+    if (state.activeWindowId !== stackId) {
+      window.focusDetailWindow(stackId);
+    }
+    const dragBar = e.target.closest("[data-win-drag-handle]");
+    if (!dragBar) return;
+    if (e.target.closest("button, a, input, select, textarea, [role='button']")) return;
+    if (e.button !== 0) return;
+
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startRect = { ...entry.rect };
+    document.body.classList.add("lv-window-dragging");
+
+    const onMove = (mv) => {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 800;
+      const nextRect = clampWindowPosition(
+        {
+          x: startRect.x + (mv.clientX - startX),
+          y: startRect.y + (mv.clientY - startY),
+          w: startRect.w,
+          h: startRect.h,
+        },
+        vw,
+        vh
+      );
+      entry.rect = nextRect;
+      applyWindowRectToDom(winEl, nextRect);
+    };
+    const onUp = () => {
+      document.body.classList.remove("lv-window-dragging");
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+}
+
+function appendDetailModalLayer(entry) {
+  const root = document.getElementById("detail-modal-stack-root");
+  if (!root || !entry) return;
+  const idx = state.detailModalStack.findIndex((e) => e.stackId === entry.stackId);
+  const total = state.detailModalStack.length;
+  const rendered = getLayerCardHtml(entry, idx, total);
+  if (!rendered) {
+    closeDetailModal(entry.stackId);
+    return;
+  }
+  const winEl = document.createElement("div");
+  winEl.className = "lv-floating-window";
+  winEl.dataset.stackId = entry.stackId;
+  winEl.setAttribute("role", "dialog");
+  winEl.setAttribute("aria-modal", "false");
+  applyWindowRectToDom(winEl, entry.rect);
+  winEl.style.zIndex = String(entry.zIndex || 62);
+
+  const card = document.createElement("div");
+  card.setAttribute("data-detail-card", "1");
+  card.dataset.modalKey = rendered.modalKey;
+  card.className = "custom-scroll flex h-full w-full flex-col overflow-hidden";
+  card.innerHTML = rendered.html;
+  winEl.appendChild(card);
+  attachWindowPointerBehaviors(winEl, entry.stackId);
+  root.appendChild(winEl);
+  enhanceCustomDropdowns(winEl);
+}
+
+function rerenderDetailModalLayer(stackId) {
+  preserveScrollPositions(() => {
+    const entry = getDetailModalEntry(stackId);
+    const root = document.getElementById("detail-modal-stack-root");
+    const layer = root?.querySelector(`[data-stack-id="${stackId}"]`);
+    if (!entry || !layer) return;
+
+    captureLayerDraft(stackId);
+    const idx = state.detailModalStack.findIndex((e) => e.stackId === stackId);
+    const total = state.detailModalStack.length;
+    const rendered = getLayerCardHtml(entry, idx, total);
+    if (!rendered) {
+      closeDetailModal(stackId);
+      return;
+    }
+    const card = layer.querySelector("[data-detail-card]");
+    if (!card) return;
+    card.dataset.modalKey = rendered.modalKey;
+    card.className = "custom-scroll flex h-full w-full flex-col overflow-hidden";
+    card.innerHTML = rendered.html;
+    enhanceCustomDropdowns(layer);
+    updateStackBadges();
+  });
+}
+
+function rerenderDetailLayersMatching(kind, id = null) {
+  state.detailModalStack
+    .filter((e) => e.kind === kind && (id === null || e.id === id))
+    .forEach((e) => rerenderDetailModalLayer(e.stackId));
+}
+
+window.navigateMatterModal = function (delta, stackId) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry || entry.kind !== "matter") return;
   const filtered = getFilteredMatters();
-  const idx = filtered.findIndex((m) => m.id === state.detailModal?.id);
+  const idx = filtered.findIndex((m) => m.id === entry.id);
   const next = filtered[idx + delta];
   if (next) {
-    state.detailModal.id = next.id;
-    state.detailModal.editing = false;
-    state.detailModal.confirmDelete = false;
+    entry.id = next.id;
+    entry.confirmDelete = false;
+    entry.showAddHearing = false;
+    entry.draft = null;
     state.selectedMatterId = next.id;
-    renderDetailModal();
+    rerenderDetailModalLayer(entry.stackId);
   }
 };
 
-window.setDetailEditing = function (on) {
-  if (!state.detailModal) return;
-  state.detailModal.editing = on;
-  renderDetailModal();
+window.setDetailEditing = function () {};
+
+window.setDetailConfirmDelete = function (on, stackId) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  entry.confirmDelete = on;
+  rerenderDetailModalLayer(entry.stackId);
 };
 
-window.setDetailConfirmDelete = function (on) {
-  if (!state.detailModal) return;
-  state.detailModal.confirmDelete = on;
-  renderDetailModal();
+window.toggleModalAddHearing = function (stackId) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  entry.showAddHearing = !entry.showAddHearing;
+  rerenderDetailModalLayer(entry.stackId);
 };
 
-window.toggleModalAddHearing = function () {
-  if (!state.detailModal) return;
-  state.detailModal.showAddHearing = !state.detailModal.showAddHearing;
-  renderDetailModal();
-};
-
-window.addModalHearing = function (e, matterId) {
+window.addModalHearing = function (e, matterId, stackId) {
   e.preventDefault();
   const m = state.matters.find((x) => x.id === matterId);
   if (!m) return;
-  const hType = document.getElementById("mh-type")?.value.trim();
-  const hDate = document.getElementById("mh-date")?.value;
-  const hTime = document.getElementById("mh-time")?.value || "10:00";
-  const hRoom = document.getElementById("mh-room")?.value.trim() || "법정 미정";
+  const form = e.target;
+  const hType = form.querySelector('[data-hfield="type"]')?.value.trim();
+  const hDate = form.querySelector('[data-hfield="date"]')?.value;
+  const hTime = form.querySelector('[data-hfield="time"]')?.value || "10:00";
+  const hRoom = form.querySelector('[data-hfield="room"]')?.value.trim() || "법정 미정";
   if (!hType || !hDate) return;
   m.hearings.push({
     id: `h_man_${Date.now()}`,
@@ -5130,10 +6886,11 @@ window.addModalHearing = function (e, matterId) {
     source: "직접 입력",
     changeState: "confirmed",
   });
-  state.detailModal.showAddHearing = false;
+  const entry = getDetailModalEntry(stackId);
+  if (entry) entry.showAddHearing = false;
   appendAudit("HEARING_CREATE", `${m.caseNo} ${hType}`);
   showToast("✓ 기일이 추가되었습니다.");
-  renderDetailModal();
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") patchMattersWorkspace();
 };
 
@@ -5143,59 +6900,70 @@ window.deleteModalHearing = function (matterId, hearingId) {
   m.hearings = m.hearings.filter((h) => h.id !== hearingId);
   appendAudit("HEARING_DELETE", `${m.caseNo}`);
   showToast("✓ 기일이 삭제되었습니다.");
-  renderDetailModal();
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") patchMattersWorkspace();
 };
 
-window.saveMatterModalEdit = function (e, matterId) {
+window.saveMatterModalEdit = function (e, matterId, stackId) {
   e.preventDefault();
   const m = state.matters.find((x) => x.id === matterId);
   if (!m) return;
-  const rawCase = document.getElementById("mm-caseno")?.value.trim();
+  const form = e.target;
+  flushMultiTagInputs(form);
+  const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+
+  const rawCase = (f("caseNo") || "").trim();
   if (rawCase) {
     const parsed = parseCaseNumber(rawCase);
     m.caseNo = parsed?.caseNoNormalized || rawCase;
   }
-  m.title = document.getElementById("mm-title")?.value.trim() || m.title;
-  m.subCategory = document.getElementById("mm-subcat")?.value || m.subCategory;
-  m.isElectronic = Boolean(document.getElementById("mm-elec")?.checked);
-  const cName = document.getElementById("mm-client")?.value.trim() || "";
-  const cPos = document.getElementById("mm-cpos")?.value.trim() || "";
+  m.title = (f("title") || "").trim() || m.title;
+  m.subCategory = f("subCategory") || m.subCategory;
+  m.isElectronic = f("isElectronic") === "elec";
+  const cName = (f("clientName") || "").trim();
+  const cPos = (f("clientPosition") || "").trim();
   upsertMatterParty(m, "의뢰인", cName, cPos);
   m.clientPosition = cPos;
-  upsertMatterParty(m, "상대방", document.getElementById("mm-opp")?.value.trim() || "", "피고");
-  m.courtName = document.getElementById("mm-court")?.value.trim() || "";
-  m.courtDepartment = document.getElementById("mm-dept")?.value.trim() || "";
-  m.managementNo = document.getElementById("mm-mgmt")?.value.trim() || "";
-  m.retainingLawyer = document.getElementById("mm-ret")?.value.trim() || "";
-  m.handlingLawyer = document.getElementById("mm-hand")?.value.trim() || "";
-  m.assistantStaff = document.getElementById("mm-asst")?.value.trim() || "";
-  m.assignedDepartment = document.getElementById("mm-adep")?.value.trim() || "";
-  m.retainedOn = document.getElementById("mm-ro")?.value || "";
-  m.relatedCaseNo = document.getElementById("mm-rel")?.value.trim() || "";
-  m.resultNote = document.getElementById("mm-res")?.value.trim() || "";
-  m.spare1 = document.getElementById("mm-s1")?.value.trim() || "";
-  m.spare2 = document.getElementById("mm-s2")?.value.trim() || "";
+  upsertMatterParty(m, "상대방", (f("opponentName") || "").trim(), "피고");
+  m.courtName = formatMultiTags(f("courtName") || "");
+  m.courtDepartment = formatMultiTags(f("courtDepartment") || "");
+  m.retainingLawyer = (f("retainingLawyer") || "").trim();
+  m.handlingLawyer = (f("handlingLawyer") || "").trim();
+  m.assistantStaff = (f("assistantStaff") || "").trim();
+  m.assignedDepartment = (f("assignedDepartment") || "").trim();
+  m.retainedOn = f("retainedOn") || "";
+  m.relatedCaseNo = (f("relatedCaseNo") || "").trim();
+  m.resultNote = (f("resultNote") || "").trim();
+  m.spare1 = (f("spare1") || "").trim();
+  m.spare2 = (f("spare2") || "").trim();
 
-  state.detailModal.editing = false;
+  const entry = getDetailModalEntry(stackId);
+  if (entry) entry.draft = null;
+  const card = form.closest("[data-detail-card]");
+  if (card) delete card.dataset.modalKey;
+
   appendAudit("MATTER_UPDATE", `${m.caseNo}`);
   showToast(`✓ ${m.caseNo} 사건 정보가 수정되었습니다.`);
-  renderDetailModal();
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") patchMattersWorkspace();
+  else if (state.activeTab === "dashboard") patchDashboardResults();
 };
 
-window.saveClientModalEdit = function (e, clientId) {
+window.saveClientModalEdit = function (e, clientId, stackId) {
   e.preventDefault();
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) return;
-  c.type = document.getElementById("mc-type")?.value || c.type;
-  c.name = document.getElementById("mc-name")?.value.trim() || c.name;
-  c.assignedLawyer = document.getElementById("mc-lawyer")?.value.trim() || "";
-  c.companyOrTitle = document.getElementById("mc-company")?.value.trim() || "";
-  c.email = document.getElementById("mc-email")?.value.trim() || "";
-  c.address = document.getElementById("mc-address")?.value.trim() || "";
-  const newPhone = document.getElementById("mc-phone")?.value.trim();
-  const newId = document.getElementById("mc-id")?.value.trim();
+  const form = e.target;
+  const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+
+  c.type = f("type") || c.type;
+  c.name = (f("name") || "").trim() || c.name;
+  c.assignedLawyer = (f("assignedLawyer") || "").trim();
+  c.companyOrTitle = (f("companyOrTitle") || "").trim();
+  c.email = (f("email") || "").trim();
+  c.address = (f("address") || "").trim();
+  const newPhone = (f("phone") || "").trim();
+  const newId = (f("idNumber") || "").trim();
   if (newPhone && !newPhone.includes("*")) {
     c.phone = newPhone;
     c.phoneMasked = maskPhone(newPhone);
@@ -5204,12 +6972,168 @@ window.saveClientModalEdit = function (e, clientId) {
     c.idNumber = newId;
     c.idMasked = maskIdNumber(newId);
   }
-  c.memo = document.getElementById("mc-memo")?.value.trim() || "";
-  state.detailModal.editing = false;
+  c.memo = (f("memo") || "").trim();
+
+  const entry = getDetailModalEntry(stackId);
+  if (entry) entry.draft = null;
+  const card = form.closest("[data-detail-card]");
+  if (card) delete card.dataset.modalKey;
+
   appendAudit("CLIENT_UPDATE", `${c.name}`);
   showToast(`✓ ${c.name} 고객 정보가 수정되었습니다.`);
-  renderDetailModal();
+  rerenderDetailLayersMatching("client", clientId);
   if (state.activeTab === "clients") renderApp();
+};
+
+window.savePartyModalEdit = function (e, stackId) {
+  e.preventDefault();
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  const oldName = entry.extra?.partyName || entry.id;
+  const form = e.target;
+  const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+
+  const newName = (f("name") || "").trim() || oldName;
+  const newPos = (f("position") || "").trim();
+  const profile = {
+    type: f("type") || "person",
+    name: newName,
+    position: newPos,
+    companyOrTitle: (f("companyOrTitle") || "").trim(),
+    phone: (f("phone") || "").trim(),
+    idNumber: (f("idNumber") || "").trim(),
+    email: (f("email") || "").trim(),
+    address: (f("address") || "").trim(),
+    memo: (f("memo") || "").trim(),
+  };
+
+  if (oldName !== newName) delete state.partyProfiles[oldName];
+  state.partyProfiles[newName] = profile;
+
+  state.matters.forEach((m) => {
+    m.parties.forEach((p) => {
+      if (p.name.trim() === oldName) {
+        p.name = newName;
+        if (newPos) p.position = newPos;
+      }
+    });
+  });
+
+  entry.id = newName;
+  entry.extra.partyName = newName;
+  if (newPos) entry.extra.partyPosition = newPos;
+  entry.draft = null;
+  const card = form.closest("[data-detail-card]");
+  if (card) delete card.dataset.modalKey;
+
+  appendAudit("PARTY_UPDATE", `${newName}`);
+  showToast(`✓ ${newName} 당사자 정보가 저장되었습니다.`);
+  rerenderDetailModalLayer(stackId);
+  state.detailModalStack
+    .filter((layer) => layer.kind === "matter")
+    .forEach((layer) => rerenderDetailModalLayer(layer.stackId));
+  if (state.activeTab === "matters") patchMattersWorkspace();
+};
+
+window.promotePartyToClient = function (stackId) {
+  const entry = getDetailModalEntry(stackId);
+  const root = document.getElementById("detail-modal-stack-root");
+  const layer = root?.querySelector(`[data-stack-id="${stackId}"]`);
+  const form = layer?.querySelector(`#modal-edit-party-form-${stackId}`);
+  if (!entry || !form) return;
+  const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+  const name = (f("name") || "").trim() || entry.extra?.partyName || entry.id;
+  const phone = (f("phone") || "").trim() || "010-0000-0000";
+  const idNumber = (f("idNumber") || "").trim() || "900101-1000000";
+
+  const existing = state.clients.find((c) => c.name.trim() === name);
+  let targetClientId = existing?.id;
+  if (!existing) {
+    targetClientId = `c_${Date.now()}`;
+    state.clients.unshift({
+      id: targetClientId,
+      type: f("type") || "person",
+      name,
+      assignedLawyer: "이소속 변호사",
+      companyOrTitle: (f("companyOrTitle") || "").trim(),
+      phone,
+      phoneMasked: maskPhone(phone),
+      email: (f("email") || "").trim(),
+      address: (f("address") || "").trim(),
+      idNumber,
+      idMasked: maskIdNumber(idNumber),
+      memo: (f("memo") || "").trim() || "사건 당사자에서 등록됨",
+    });
+    appendAudit("CLIENT_CREATE", `${name} (당사자 전환)`);
+  }
+
+  entry.kind = "client";
+  entry.id = targetClientId;
+  entry.draft = null;
+  const card = layer.querySelector("[data-detail-card]");
+  if (card) delete card.dataset.modalKey;
+  showToast(`✓ ${name} 고객 DB 등록 및 암호화 완료`);
+  rerenderDetailModalLayer(stackId);
+  if (state.activeTab === "clients") renderApp();
+};
+
+window.saveExternalMatterFromModal = function (e, stackId) {
+  e.preventDefault();
+  const entry = getDetailModalEntry(stackId);
+  const form = e.target;
+  flushMultiTagInputs(form);
+  const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+  const rawCase = (f("caseNo") || "").trim();
+  const parsed = parseCaseNumber(rawCase);
+  const caseNo = parsed?.caseNoNormalized || rawCase;
+  const newMatterId = `m_${Date.now()}`;
+  const cName = (f("clientName") || "").trim() || "미지정 의뢰인";
+  const oppName = (f("opponentName") || "").trim();
+
+  const autoMgmtNo = generateNextManagementNo();
+  state.matters.unshift({
+    id: newMatterId,
+    externalKey: autoMgmtNo,
+    caseNo,
+    courtName: formatMultiTags(f("courtName") || "") || "서울중앙지방법원",
+    courtDepartment: formatMultiTags(f("courtDepartment") || ""),
+    title: (f("title") || "").trim() || `${caseNo} 관련사건`,
+    subCategory: f("subCategory") || "민사",
+    isElectronic: f("isElectronic") === "elec",
+    status: "active",
+    leadLawyerId: state.activePersonaId === "u1" ? "u2" : state.activePersonaId,
+    clientPosition: "원고",
+    retainingLawyer: "김정의",
+    handlingLawyer: "이소속",
+    assistantStaff: "윤진주",
+    assignedDepartment: "송무팀",
+    registeredAt: new Date().toISOString().slice(0, 10),
+    registeredByName: getActivePersona().name,
+    retainedOn: new Date().toISOString().slice(0, 10),
+    managementNo: autoMgmtNo,
+    relatedCaseNo: "",
+    resultNote: "",
+    spare1: "",
+    spare2: "",
+    parties: [
+      { name: cName, role: "의뢰인", position: "원고" },
+      ...(oppName ? [{ name: oppName, role: "상대방", position: "피고" }] : []),
+    ],
+    hearings: [],
+    syncLogs: [],
+  });
+
+  if (entry) {
+    entry.kind = "matter";
+    entry.id = newMatterId;
+    entry.draft = null;
+    const card = form.closest("[data-detail-card]");
+    if (card) delete card.dataset.modalKey;
+    rerenderDetailModalLayer(stackId);
+  }
+  appendAudit("MATTER_CREATE", `${caseNo} (관련사건 등록)`);
+  showToast(`✓ ${caseNo} 사건이 등록되었습니다.`);
+  if (state.activeTab === "matters") patchMattersWorkspace();
 };
 
 window.ackDemoHearing = function (matterId, hearingId) {
@@ -5218,18 +7142,18 @@ window.ackDemoHearing = function (matterId, hearingId) {
   if (!h) return;
   h.changeState = "confirmed";
   appendAudit("COURT_HEARING_ACK", `${m.caseNo} ${h.hearingType}`);
-  showToast(`✓ ${m.caseNo} ${h.hearingType} 확인(Ack) 완료 (감사로그 기록)`);
-  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
-    renderDetailModal();
-  }
+  showToast(`✓ ${m.caseNo} ${h.hearingType} 기일을 확인했습니다.`);
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") {
     patchMattersWorkspace();
+  } else if (state.activeTab === "dashboard") {
+    patchDashboardResults();
   } else {
     renderApp();
   }
 };
 
-window.simulateCourtSync = function (matterId) {
+window.simulateCourtSync = function (matterId, itemLabel = "") {
   const m = state.matters.find((x) => x.id === matterId);
   if (!m) return;
   const nowIso = new Date().toISOString();
@@ -5237,34 +7161,53 @@ window.simulateCourtSync = function (matterId) {
   m.courtSyncStatus = "success";
   state.courtSync.lastSyncAt = nowIso;
 
-  m.hearings.push({
-    id: `h_sync_${Date.now()}`,
-    hearingType: "선고기일 (신규 동기화)",
-    scheduledAt: "2027-01-22T10:00:00+09:00",
-    courtroom: "서관 405호 법정",
-    source: "법원 API",
-    changeState: "new",
-    note: "방금 동기화로 신규 지정 감지",
+  (m.hearings || []).forEach((h) => {
+    h.lastSyncedAt = nowIso;
   });
+  (m.deliveries || []).forEach((d) => {
+    d.lastSyncedAt = nowIso;
+  });
+  (m.progressEvents || []).forEach((p) => {
+    p.lastSyncedAt = nowIso;
+  });
+  (m.relatedCases || []).forEach((rc) => {
+    rc.lastSyncedAt = nowIso;
+  });
+  if (m.courtBasic) {
+    m.courtBasic.lastSyncedAt = nowIso;
+  }
+
+  if (!itemLabel) {
+    m.hearings.push({
+      id: `h_sync_${Date.now()}`,
+      hearingType: "선고기일 (신규 동기화)",
+      scheduledAt: "2027-01-22T10:00:00+09:00",
+      courtroom: "서관 405호 법정",
+      source: "법원 API",
+      changeState: "new",
+      note: "방금 동기화로 신규 지정 감지",
+      lastSyncedAt: nowIso,
+    });
+  }
   m.progressEvents = m.progressEvents || [];
   m.progressEvents.unshift({
     id: `ps_${Date.now()}`,
     date: "2026-12-11",
     cat: "brief",
-    content: "법원 API 실시간 조회 — 최신 진행내역·기일 반영 완료",
+    content: itemLabel ? `전자소송 동기화 (${itemLabel}) — 최신 정보 반영 완료` : "법원 API 실시간 조회 — 최신 진행내역·기일 반영 완료",
     actor: "대법원 나의사건검색",
     result: "동기화 완료",
+    lastSyncedAt: nowIso,
   });
+  m.syncLogs = m.syncLogs || [];
   m.syncLogs.unshift({
     status: "성공",
-    detail: "신규 기일 1건 및 진행내역 반영",
+    detail: itemLabel ? `${itemLabel} 동기화 완료` : "신규 기일 1건 및 진행내역 반영",
     time: "방금 전",
   });
-  appendAudit("COURT_HEARING_SYNC", `${m.caseNo} 신규 기일·진행내역 동기화`);
-  showToast(`✓ ${m.caseNo} 법원 동기화 완료 (신규 선고기일 1건 반영)`);
-  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
-    renderDetailModal();
-  }
+  appendAudit("COURT_HEARING_SYNC", `${m.caseNo}${itemLabel ? ` (${itemLabel})` : ""} 전자소송 동기화`);
+  showToast(`✓ ${m.caseNo}${itemLabel ? ` (${itemLabel})` : ""} 전자소송 동기화 완료`);
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") {
     patchMattersSyncWidget();
     patchMattersWorkspace();
@@ -5315,6 +7258,11 @@ window.runCourtSyncAll = function (explicitIds) {
     targets.forEach((m, idx) => {
       m.lastCourtSyncedAt = nowIso;
       m.courtSyncStatus = "success";
+      (m.hearings || []).forEach((h) => { h.lastSyncedAt = nowIso; });
+      (m.deliveries || []).forEach((d) => { d.lastSyncedAt = nowIso; });
+      (m.progressEvents || []).forEach((p) => { p.lastSyncedAt = nowIso; });
+      (m.relatedCases || []).forEach((rc) => { rc.lastSyncedAt = nowIso; });
+      if (m.courtBasic) m.courtBasic.lastSyncedAt = nowIso;
       if (idx === 0) {
         m.progressEvents = m.progressEvents || [];
         m.progressEvents.unshift({
@@ -5324,15 +7272,11 @@ window.runCourtSyncAll = function (explicitIds) {
           content: "상대방 추가 증거자료 제출 (실시간 동기화 감지)",
           actor: "피고 소송대리인",
           result: "신규 감지",
+          lastSyncedAt: nowIso,
         });
       }
     });
 
-    const providerLabels = {
-      mock: "Mock 시뮬레이터",
-      codef: "CODEF 규격",
-      hyphen: "하이픈 규격",
-    };
     state.courtSync.isSyncing = false;
     state.courtSync.syncProgress = 100;
     state.courtSync.lastSyncAt = nowIso;
@@ -5340,13 +7284,13 @@ window.runCourtSyncAll = function (explicitIds) {
     state.courtSync.history.unshift({
       id: `cs_${Date.now()}`,
       time: `오늘 ${kstClock}`,
-      provider: providerLabels[state.courtSync.provider] || "Mock 시뮬레이터",
-      summary: `${targets.length}건 동기화 완료 (7대 법원 영역 최신화 · 신규 진행 1건)`,
+      provider: "대법원 전자소송 연동",
+      summary: `${targets.length}건 동기화 완료 (기일·진행·송달 최신화)`,
       status: "성공",
     });
 
     appendAudit("COURT_SYNC_ALL", `접근 사건 ${targets.length}건 일괄 동기화`);
-    showToast(`✓ 법원 API ${targets.length}건 동기화 완료 (최근 시각: 방금 전)`);
+    showToast(`✓ 법원 사건 ${targets.length}건 동기화 완료 (최근 시각: 방금 전)`);
 
     if (state.activeTab === "matters") {
       patchMattersSyncWidget();
@@ -5367,10 +7311,8 @@ window.ackDemoDelivery = function (matterId, deliveryId) {
   d.isUnread = false;
   d.status = "열람완료";
   appendAudit("COURT_DELIVERY_ACK", `${m.caseNo} · ${d.docName}`);
-  showToast(`✓ "${d.docName}" 전자송달 열람 확인(Ack) 완료`);
-  if (state.detailModal?.kind === "matter" && state.detailModal.id === matterId) {
-    renderDetailModal();
-  }
+  showToast(`✓ "${d.docName}" 전자송달을 확인했습니다.`);
+  rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "dashboard") {
     patchDashboardResults();
   } else if (state.activeTab === "matters") {
@@ -5400,9 +7342,18 @@ window.setCourtActivityFilter = function (kind) {
   if (state.activeTab === "dashboard") patchDashboardResults();
 };
 
-window.setModalCourtTab = function (tab) {
+window.setModalCourtTab = function (tab, triggerEl) {
+  const layer = triggerEl?.closest?.("[data-stack-id]");
+  const stackId = layer?.getAttribute("data-stack-id");
+  const entry = stackId ? getDetailModalEntry(stackId) : null;
+  if (entry && entry.kind === "matter") {
+    entry.courtTab = tab || "snapshot";
+    rerenderDetailModalLayer(entry.stackId);
+    return;
+  }
   state.courtSync.modalCourtTab = tab || "snapshot";
-  if (state.detailModal?.kind === "matter") renderDetailModal();
+  const top = getTopDetailModal();
+  if (top?.kind === "matter") rerenderDetailModalLayer(top.stackId);
   else if (state.activeTab === "matterDetail") renderApp();
 };
 
@@ -5432,11 +7383,9 @@ window.toggleRevealPii = function (clientId) {
     const c = state.clients.find((x) => x.id === clientId);
     state.revealedClients[clientId] = true;
     appendAudit("CLIENT_PII_REVEAL", `${c?.name || clientId} 원문 열람`);
-    showToast(`${c?.name || "고객"} 개인정보 열람 — 감사로그에 기록되었습니다.`);
+    showToast(`${c?.name || "고객"} 개인정보 원문이 표시되었습니다.`);
   }
-  if (state.detailModal?.kind === "client" && state.detailModal.id === clientId) {
-    renderDetailModal();
-  }
+  rerenderDetailLayersMatching("client", clientId);
   renderApp();
 };
 
@@ -5454,11 +7403,9 @@ window.toggleRevealAllPii = function () {
       state.revealedClients[c.id] = true;
     }
     appendAudit("CLIENT_PII_REVEAL_BULK", `목록 전체 ${rows.length}명 원문 열람`);
-    showToast(`목록 전체 ${rows.length}명 PII 복호화됨 — 감사로그 기록`);
+    showToast(`목록 전체 ${rows.length}명 PII가 복호화되었습니다.`);
   }
-  if (state.detailModal?.kind === "client") {
-    renderDetailModal();
-  }
+  rerenderDetailLayersMatching("client");
   renderApp();
 };
 
@@ -5494,6 +7441,18 @@ window.toggleStaffLawyerMap = function (staffId, lawyerId) {
       : `${staff?.name} → ${lawyer?.name} 사건 접근 허용됨`
   );
   renderApp();
+};
+
+window.openCaptureGuideModal = function () {
+  const modal = document.getElementById("capture-guide-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+};
+
+window.closeCaptureGuideModal = function () {
+  const modal = document.getElementById("capture-guide-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
 };
 
 window.openSecurityIntroModal = function () {
@@ -5564,10 +7523,37 @@ window.previewPersonaMatters = function (userId) {
 // ==========================================
 // Search Modal (Cmd+K)
 // ==========================================
+function syncSearchActiveHighlight(shouldScroll = true) {
+  const container = document.getElementById("search-modal-results");
+  if (!container) return;
+  const buttons = container.querySelectorAll(".search-hit-btn");
+  buttons.forEach((btn, idx) => {
+    const active = idx === state.searchActiveIdx;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+    if (active && shouldScroll) {
+      btn.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function activateSearchHit(idx) {
+  const hit = state.searchHits[idx];
+  if (!hit) return;
+  closeSearchModal();
+  if (hit.type === "matter") {
+    window.openDetailModal("matter", hit.id);
+  } else {
+    window.openDetailModal("client", hit.id);
+  }
+}
+
 function runDemoSearch(raw) {
   const q = String(raw || "").trim();
   const container = document.getElementById("search-modal-results");
   if (!q) {
+    state.searchHits = [];
+    state.searchActiveIdx = -1;
     container.innerHTML = `<p class="px-3 py-6 text-center text-xs text-slate-500">사건번호, 당사자명, 한글 초성(ㅎㄱㄷ), 전화번호 뒷4자리, 관리번호를 입력해 보세요.</p>`;
     return;
   }
@@ -5617,15 +7603,18 @@ function runDemoSearch(raw) {
     }
   }
 
+  state.searchHits = hits;
   if (hits.length === 0) {
+    state.searchActiveIdx = -1;
     container.innerHTML = `<p class="px-3 py-6 text-center text-xs text-slate-500">일치하는 접근 가능 데이터가 없습니다.</p>`;
     return;
   }
 
+  state.searchActiveIdx = 0;
   container.innerHTML = hits
     .map(
-      (h) => `
-    <button type="button" class="search-hit-btn flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-800" data-type="${h.type}" data-id="${h.id}">
+      (h, idx) => `
+    <button type="button" role="option" aria-selected="${idx === 0 ? "true" : "false"}" data-hit-idx="${idx}" class="search-hit-btn flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${idx === 0 ? "is-active" : "hover:bg-slate-800"}" data-type="${h.type}" data-id="${h.id}">
       <div class="min-w-0">
         <p class="truncate text-sm font-medium text-white">${highlightMatchHtml(h.title, q)}</p>
         <p class="truncate text-xs text-slate-400">${highlightMatchHtml(h.sub, q)}</p>
@@ -5637,16 +7626,15 @@ function runDemoSearch(raw) {
     .join("");
 
   container.querySelectorAll(".search-hit-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const t = btn.getAttribute("data-type");
-      const id = btn.getAttribute("data-id");
-      closeSearchModal();
-      if (t === "matter") {
-        window.openMatter(id);
-      } else {
-        state.clientQuery = "";
-        window.switchTab("clients");
+    const idx = Number(btn.getAttribute("data-hit-idx"));
+    btn.addEventListener("mouseenter", () => {
+      if (Number.isInteger(idx) && state.searchActiveIdx !== idx) {
+        state.searchActiveIdx = idx;
+        syncSearchActiveHighlight(false);
       }
+    });
+    btn.addEventListener("click", () => {
+      activateSearchHit(idx);
     });
   });
 }
@@ -5665,6 +7653,8 @@ function closeSearchModal() {
   const modal = document.getElementById("search-modal");
   modal.classList.add("hidden");
   modal.classList.remove("flex");
+  state.searchHits = [];
+  state.searchActiveIdx = -1;
 }
 
 // ==========================================
@@ -5674,6 +7664,7 @@ window.openIntakeModal = function () {
   const modal = document.getElementById("intake-modal");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  if (typeof enhanceCustomDropdowns === "function") enhanceCustomDropdowns(modal);
   document.getElementById("intake-conflict-box").classList.add("hidden");
 };
 
@@ -5702,7 +7693,7 @@ function updateConflictPreview() {
     box.classList.add("hidden");
     return;
   }
-  box.innerHTML = `<strong>⚠ 이해충돌 주의 감지:</strong> 기존 수임 사건 당사자와 유사합니다 → ${escapeHtml(matches.join(", "))}`;
+  box.innerHTML = `<strong class="inline-flex items-center gap-1">${LV_ICONS.alertTriangle}<span>이해충돌 주의 감지:</span></strong> 기존 수임 사건 당사자와 유사합니다 → ${escapeHtml(matches.join(", "))}`;
   box.classList.remove("hidden");
 }
 
@@ -5711,10 +7702,10 @@ function updateConflictPreview() {
 // ==========================================
 const SCREEN_LABELS = {
   general: "전체 컨셉",
-  dashboard: "대시보드/기일",
   matters: "사건관리/로탑25열",
-  search: "통합검색",
   clients: "고객/PII",
+  dashboard: "최근/기일",
+  search: "통합검색",
   security: "보안/권한매핑",
   vault: "문서고/확장",
 };
@@ -5728,7 +7719,7 @@ function getContextLabel() {
   const base = SCREEN_LABELS[getCurrentScreenKey()] || getCurrentScreenKey();
   if (
     (state.activeTab === "matterDetail" ||
-      state.detailModal?.kind === "matter") &&
+      getTopDetailModal()?.kind === "matter") &&
     state.selectedMatterId
   ) {
     const m = state.matters.find((x) => x.id === state.selectedMatterId);
@@ -5796,7 +7787,7 @@ function loadRememberedCredentials() {
     const nEl = document.getElementById(nId);
     const pEl = document.getElementById(pId);
     const rEl = document.getElementById(rId);
-    if (nEl && saved.nickname) nEl.value = saved.nickname;
+    if (nEl) nEl.value = saved.nickname || DEFAULT_FEEDBACK_NICKNAME;
     if (pEl && saved.password) pEl.value = saved.password;
     if (rEl) rEl.checked = saved.remember;
   }
@@ -5948,40 +7939,41 @@ function updateFilterButtons() {
 }
 
 function renderFeedbackList() {
-  const allThreads = getFeedbackThreads();
-  const totalItems = state.feedbackItems.length;
-  document.getElementById("feedback-count-badge").textContent = String(totalItems);
-  document.getElementById("feedback-count-float").textContent = String(totalItems);
+  preserveScrollPositions(() => {
+    const allThreads = getFeedbackThreads();
+    const totalItems = state.feedbackItems.length;
+    document.getElementById("feedback-count-badge").textContent = String(totalItems);
+    document.getElementById("feedback-count-float").textContent = String(totalItems);
 
-  updateFilterButtons();
+    updateFilterButtons();
 
-  const currentScreen = getCurrentScreenKey();
-  const visibleThreads =
-    state.feedbackFilter === "current"
-      ? allThreads.filter((t) => t.screen_key === currentScreen)
-      : allThreads;
-
-  document.getElementById("fb-list-count").textContent = String(visibleThreads.length);
-
-  const listEl = document.getElementById("fb-list");
-  if (visibleThreads.length === 0) {
-    listEl.innerHTML = `<p class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-500">${
+    const currentScreen = getCurrentScreenKey();
+    const visibleThreads =
       state.feedbackFilter === "current"
-        ? "현재 화면에 등록된 의견이 아직 없습니다. 상단의 [영역 드래그하여 의견 쓰기]로 첫 의견을 남겨 보세요."
-        : "아직 등록된 의견이 없습니다. 화면 영역을 드래그해 첫 번째 의견을 남겨 주세요."
-    }</p>`;
-    renderScreenPins();
-    return;
-  }
+        ? allThreads.filter((t) => t.screen_key === currentScreen)
+        : allThreads;
 
-  const saved = getRememberedCredentials();
-  const canReply = isFeedbackOpenNow();
+    document.getElementById("fb-list-count").textContent = String(visibleThreads.length);
 
-  listEl.innerHTML = visibleThreads
-    .map((thread) => {
-      const regionInfo = formatRegionLabel(thread.region_meta);
-      const replyOpen = state.openReplyThreadId === thread.id;
-      return `
+    const listEl = document.getElementById("fb-list");
+    if (visibleThreads.length === 0) {
+      listEl.innerHTML = `<p class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-500">${
+        state.feedbackFilter === "current"
+          ? "현재 화면에 등록된 의견이 아직 없습니다. 상단의 [영역 드래그하여 의견 쓰기]로 첫 의견을 남겨 보세요."
+          : "아직 등록된 의견이 없습니다. 화면 영역을 드래그해 첫 번째 의견을 남겨 주세요."
+      }</p>`;
+      renderScreenPins();
+      return;
+    }
+
+    const saved = getRememberedCredentials();
+    const canReply = isFeedbackOpenNow();
+
+    listEl.innerHTML = visibleThreads
+      .map((thread) => {
+        const regionInfo = formatRegionLabel(thread.region_meta);
+        const replyOpen = state.openReplyThreadId === thread.id;
+        return `
     <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
       <div class="mb-2 flex items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -6006,8 +7998,8 @@ function renderFeedbackList() {
             loading="lazy"
             class="capture-thumb max-h-40 w-full object-contain bg-slate-950"
           />
-          <span class="absolute bottom-1.5 right-1.5 rounded bg-slate-950/85 px-1.5 py-0.5 text-[10px] text-slate-300 group-hover:text-emerald-300">
-            🔍 크게 보기 / 댓글
+          <span class="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-slate-950/85 px-1.5 py-0.5 text-[10px] text-slate-300 group-hover:text-emerald-300">
+            ${LV_ICONS.search}<span>크게 보기 / 댓글</span>
           </span>
         </button>`
           : ""
@@ -6040,9 +8032,9 @@ function renderFeedbackList() {
         <button
           type="button"
           onclick="toggleInlineReply(${Number(thread.id)})"
-          class="text-[11px] font-medium text-emerald-400 hover:underline"
+          class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 hover:underline"
         >
-          💬 댓글 달기 (${thread.replies.length})
+          ${LV_ICONS.messageSquare}<span>댓글 달기 (${thread.replies.length})</span>
         </button>
         ${
           thread.capture_url
@@ -6061,7 +8053,7 @@ function renderFeedbackList() {
               type="text"
               maxlength="30"
               required
-              value="${escapeHtml(saved.nickname)}"
+              value="${escapeHtml(saved.nickname || DEFAULT_FEEDBACK_NICKNAME)}"
               placeholder="닉네임 *"
               class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-500"
             />
@@ -6096,10 +8088,11 @@ function renderFeedbackList() {
       }
     </div>
   `;
-    })
-    .join("");
+      })
+      .join("");
 
-  renderScreenPins();
+    renderScreenPins();
+  });
 }
 
 async function fetchFeedbackList() {
@@ -6188,10 +8181,14 @@ window.submitInlineReply = async function (event, threadId) {
 
 function openFeedbackDrawer() {
   const sel = document.getElementById("fb-screen");
-  if (sel) sel.value = getCurrentScreenKey();
+  if (sel) {
+    sel.value = getCurrentScreenKey();
+    syncCustomDropdownLabel(sel);
+  }
   const drawer = document.getElementById("feedback-drawer");
   drawer.classList.remove("hidden");
   drawer.classList.add("flex");
+  enhanceCustomDropdowns(drawer);
   loadRememberedCredentials();
   fetchFeedbackList();
 }
@@ -6414,7 +8411,13 @@ function openCaptureComposer(draft) {
   document.getElementById("cc-preview-img").src = draft.dataUrl;
   document.getElementById("cc-meta-badge").textContent =
     formatRegionLabel(draft.regionMeta);
-  document.getElementById("cc-screen").value = getCurrentScreenKey();
+  const ccScreenSel = document.getElementById("cc-screen");
+  if (ccScreenSel) {
+    ccScreenSel.value = getCurrentScreenKey();
+    syncCustomDropdownLabel(ccScreenSel);
+  }
+  const composerEl = document.getElementById("capture-composer");
+  if (composerEl) enhanceCustomDropdowns(composerEl);
   document.getElementById("cc-error").classList.add("hidden");
   loadRememberedCredentials();
   setHighlightRing(draft.viewportRect);
@@ -6517,10 +8520,302 @@ function closeCaptureLightbox() {
 window.startCaptureMode = startCaptureMode;
 
 // ==========================================
+// User-Controlled Preview Theme (Light / Dark / System)
+// ==========================================
+const PREVIEW_THEME_STORAGE_KEY = "lv-office-preview-theme";
+
+function getPreviewThemePreference() {
+  try {
+    const saved = window.localStorage.getItem(PREVIEW_THEME_STORAGE_KEY);
+    if (saved === "light" || saved === "dark" || saved === "system") {
+      return saved;
+    }
+  } catch {
+    // Ignore restricted storage
+  }
+  return "system";
+}
+
+function resolvePreviewEffectiveTheme(pref) {
+  if (pref === "light") return "light";
+  if (pref === "dark") return "dark";
+  return window.matchMedia &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+function syncPreviewThemeUI(pref, effective) {
+  const r = document.documentElement;
+  r.classList.toggle("lv-light", effective === "light");
+  r.classList.toggle("dark", effective === "dark");
+  r.dataset.theme = effective;
+  r.style.colorScheme = effective;
+
+  document
+    .querySelectorAll("#theme-switcher [data-theme-choice]")
+    .forEach((btn) => {
+      const choice = btn.getAttribute("data-theme-choice");
+      const isSelected = choice === pref;
+      btn.setAttribute("aria-checked", isSelected ? "true" : "false");
+      btn.classList.toggle("is-active", isSelected);
+    });
+}
+
+window.setPreviewTheme = function (pref, announce = true) {
+  const normalized =
+    pref === "light" || pref === "dark" || pref === "system" ? pref : "system";
+  try {
+    window.localStorage.setItem(PREVIEW_THEME_STORAGE_KEY, normalized);
+  } catch {
+    // Ignore storage error
+  }
+  const effective = resolvePreviewEffectiveTheme(normalized);
+  syncPreviewThemeUI(normalized, effective);
+  if (announce && typeof showToast === "function") {
+    const label =
+      normalized === "light"
+        ? "라이트 모드"
+        : normalized === "dark"
+          ? "다크 모드"
+          : "시스템 설정 따름";
+    showToast(`✓ 화면 테마: ${label}`);
+  }
+};
+
+function initPreviewTheme() {
+  const pref = getPreviewThemePreference();
+  syncPreviewThemeUI(pref, resolvePreviewEffectiveTheme(pref));
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", () => {
+      if (getPreviewThemePreference() === "system") {
+        syncPreviewThemeUI("system", resolvePreviewEffectiveTheme("system"));
+      }
+    });
+  }
+}
+
+// ==========================================
+// Custom Dropdown Widget Engine (Zero OS <select> Popups)
+// ==========================================
+let activeCustomDropdown = null; // { selectEl, triggerBtn, menuEl, activeIdx }
+let dropdownGlobalListenersBound = false;
+
+function getSelectTriggerLabel(selectEl) {
+  const opt = selectEl.options[selectEl.selectedIndex];
+  return opt ? opt.textContent.trim() : "";
+}
+
+function syncCustomDropdownLabel(selectEl) {
+  if (!selectEl || !selectEl._lvTriggerBtn) return;
+  const labelSpan = selectEl._lvTriggerBtn.querySelector(".lv-select-label");
+  if (labelSpan) labelSpan.textContent = getSelectTriggerLabel(selectEl);
+}
+
+function positionCustomDropdownMenu() {
+  if (!activeCustomDropdown) return;
+  const { triggerBtn, menuEl } = activeCustomDropdown;
+  const rect = triggerBtn.getBoundingClientRect();
+  const optCount = menuEl.querySelectorAll(".lv-dropdown-option").length;
+  const estimatedH = Math.min(280, Math.max(44, optCount * 32 + 10));
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  const openUpward = spaceBelow < estimatedH && spaceAbove > spaceBelow;
+  const minW = Math.max(rect.width, 136);
+  const maxLeft = Math.max(8, window.innerWidth - minW - 8);
+  const left = Math.min(Math.max(8, rect.left), maxLeft);
+  const top = openUpward
+    ? Math.max(8, rect.top - Math.min(estimatedH, spaceAbove) - 4)
+    : rect.bottom + 4;
+  menuEl.style.left = `${Math.round(left)}px`;
+  menuEl.style.top = `${Math.round(top)}px`;
+  menuEl.style.minWidth = `${Math.round(minW)}px`;
+}
+
+function closeCustomDropdown(restoreFocus = false) {
+  if (!activeCustomDropdown) return;
+  const { triggerBtn, menuEl } = activeCustomDropdown;
+  triggerBtn.setAttribute("aria-expanded", "false");
+  menuEl.remove();
+  activeCustomDropdown = null;
+  if (restoreFocus && triggerBtn.isConnected) {
+    triggerBtn.focus();
+  }
+}
+
+function setDropdownActiveOption(idx) {
+  if (!activeCustomDropdown) return;
+  const items = [...activeCustomDropdown.menuEl.querySelectorAll(".lv-dropdown-option")];
+  if (items.length === 0) return;
+  const bounded = ((idx % items.length) + items.length) % items.length;
+  activeCustomDropdown.activeIdx = bounded;
+  items.forEach((el, i) => el.classList.toggle("is-active", i === bounded));
+}
+
+function openCustomDropdown(selectEl, triggerBtn) {
+  if (activeCustomDropdown && activeCustomDropdown.selectEl === selectEl) {
+    closeCustomDropdown(true);
+    return;
+  }
+  closeCustomDropdown(false);
+
+  const menuEl = document.createElement("div");
+  menuEl.id = "lv-dropdown-menu";
+  menuEl.setAttribute("role", "listbox");
+  menuEl.className = "custom-scroll";
+  if (selectEl.id) menuEl.setAttribute("data-menu-for", selectEl.id);
+
+  const options = [...selectEl.options];
+  const initialIdx = Math.max(0, selectEl.selectedIndex);
+
+  options.forEach((opt, idx) => {
+    const isSelected = idx === selectEl.selectedIndex;
+    const itemBtn = document.createElement("button");
+    itemBtn.type = "button";
+    itemBtn.setAttribute("role", "option");
+    itemBtn.setAttribute("aria-selected", isSelected ? "true" : "false");
+    itemBtn.setAttribute("data-option-value", opt.value);
+    itemBtn.className = `lv-dropdown-option${isSelected ? " is-selected" : ""}${
+      idx === initialIdx ? " is-active" : ""
+    }`;
+
+    const textSpan = document.createElement("span");
+    textSpan.className = "truncate";
+    textSpan.textContent = opt.textContent.trim();
+    itemBtn.appendChild(textSpan);
+
+    if (isSelected) {
+      const checkSpan = document.createElement("span");
+      checkSpan.className = "lv-dropdown-check";
+      checkSpan.textContent = "✓";
+      itemBtn.appendChild(checkSpan);
+    }
+
+    itemBtn.addEventListener("mouseenter", () => setDropdownActiveOption(idx));
+    itemBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      selectEl.value = opt.value;
+      syncCustomDropdownLabel(selectEl);
+      closeCustomDropdown(true);
+      selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    menuEl.appendChild(itemBtn);
+  });
+
+  document.body.appendChild(menuEl);
+  triggerBtn.setAttribute("aria-expanded", "true");
+  activeCustomDropdown = { selectEl, triggerBtn, menuEl, activeIdx: initialIdx };
+  positionCustomDropdownMenu();
+}
+
+function bindDropdownGlobalListeners() {
+  if (dropdownGlobalListenersBound) return;
+  dropdownGlobalListenersBound = true;
+  document.addEventListener("mousedown", (e) => {
+    if (!activeCustomDropdown) return;
+    const { triggerBtn, menuEl } = activeCustomDropdown;
+    if (triggerBtn.contains(e.target) || menuEl.contains(e.target)) return;
+    closeCustomDropdown(false);
+  });
+  window.addEventListener("resize", () => {
+    if (activeCustomDropdown) positionCustomDropdownMenu();
+  });
+  window.addEventListener(
+    "scroll",
+    (e) => {
+      if (!activeCustomDropdown) return;
+      if (activeCustomDropdown.menuEl.contains(e.target)) return;
+      positionCustomDropdownMenu();
+    },
+    true
+  );
+}
+
+function enhanceCustomDropdowns(root = document) {
+  bindDropdownGlobalListeners();
+  closeCustomDropdown(false);
+
+  const selects = root.querySelectorAll ? [...root.querySelectorAll("select")] : [];
+  for (const selectEl of selects) {
+    if (selectEl.dataset.lvEnhanced === "1") {
+      syncCustomDropdownLabel(selectEl);
+      continue;
+    }
+
+    const isRoleSwitcher = selectEl.id === "role-switcher";
+    const cls = selectEl.className || "";
+    const isFull = cls.includes("w-full") || cls.includes("flex-1");
+    const isCompact = cls.includes("py-1") && !cls.includes("py-2") && !cls.includes("py-1.5");
+
+    selectEl.dataset.lvEnhanced = "1";
+    selectEl.classList.add("lv-native-select-hidden");
+    selectEl.setAttribute("tabindex", "-1");
+    selectEl.setAttribute("aria-hidden", "true");
+
+    const wrap = document.createElement("span");
+    wrap.className = `lv-select-wrap${isFull ? " is-full" : ""}`;
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+    wrap.appendChild(selectEl);
+
+    const triggerBtn = document.createElement("button");
+    triggerBtn.type = "button";
+    triggerBtn.setAttribute("role", "combobox");
+    triggerBtn.setAttribute("aria-haspopup", "listbox");
+    triggerBtn.setAttribute("aria-expanded", "false");
+    if (selectEl.id) triggerBtn.setAttribute("data-for-select", selectEl.id);
+    if (selectEl.getAttribute("aria-label")) {
+      triggerBtn.setAttribute("aria-label", selectEl.getAttribute("aria-label"));
+    }
+    triggerBtn.className = `lv-select-trigger${isFull ? " is-full" : ""}${
+      isCompact ? " is-compact" : ""
+    }${isRoleSwitcher ? " is-header-role" : ""}`;
+
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "lv-select-label truncate";
+    labelSpan.textContent = getSelectTriggerLabel(selectEl);
+
+    const chevronSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chevronSvg.setAttribute("viewBox", "0 0 24 24");
+    chevronSvg.setAttribute("fill", "none");
+    chevronSvg.setAttribute("stroke", "currentColor");
+    chevronSvg.setAttribute("stroke-width", "2");
+    chevronSvg.setAttribute("class", "lv-select-chevron");
+    chevronSvg.setAttribute("aria-hidden", "true");
+    const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pathEl.setAttribute("d", "m6 9 6 6 6-6");
+    chevronSvg.appendChild(pathEl);
+
+    triggerBtn.appendChild(labelSpan);
+    triggerBtn.appendChild(chevronSvg);
+    wrap.appendChild(triggerBtn);
+    selectEl._lvTriggerBtn = triggerBtn;
+
+    triggerBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openCustomDropdown(selectEl, triggerBtn);
+    });
+
+    triggerBtn.addEventListener("keydown", (e) => {
+      if (!activeCustomDropdown && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        openCustomDropdown(selectEl, triggerBtn);
+      }
+    });
+
+    selectEl.addEventListener("change", () => syncCustomDropdownLabel(selectEl));
+  }
+}
+
+// ==========================================
 // Bootstrap Event Listeners
 // ==========================================
 document.addEventListener("DOMContentLoaded", () => {
+  initPreviewTheme();
   renderApp();
+  enhanceCustomDropdowns(document);
   loadRememberedCredentials();
   updateCountdown();
   fetchFeedbackList();
@@ -6552,6 +8847,28 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("search-modal-input").addEventListener("input", (e) => {
     runDemoSearch(e.target.value);
   });
+  document.getElementById("search-modal-input").addEventListener("keydown", (e) => {
+    if (window.KoreanSearch?.isImeComposing?.(e) || isImeComposingEvent(e)) return;
+    if (state.searchHits.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      state.searchActiveIdx =
+        state.searchActiveIdx < 0
+          ? 0
+          : (state.searchActiveIdx + 1) % state.searchHits.length;
+      syncSearchActiveHighlight(true);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      state.searchActiveIdx =
+        state.searchActiveIdx <= 0
+          ? state.searchHits.length - 1
+          : state.searchActiveIdx - 1;
+      syncSearchActiveHighlight(true);
+    } else if (e.key === "Enter" && state.searchActiveIdx >= 0 && state.searchHits[state.searchActiveIdx]) {
+      e.preventDefault();
+      activateSearchHit(state.searchActiveIdx);
+    }
+  });
   document.querySelectorAll(".quick-search-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       const q = chip.getAttribute("data-q") || "";
@@ -6562,19 +8879,89 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  function isEditableElement(target) {
+    if (!target || typeof target !== "object") return false;
+    const tag = target.tagName?.toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable) return true;
+    return typeof target.closest === "function" && Boolean(target.closest('[contenteditable="true"]'));
+  }
+
+  function isInteractiveActivateElement(target) {
+    if (!target || typeof target !== "object") return false;
+    const tag = target.tagName?.toUpperCase();
+    if (tag === "BUTTON" || tag === "A" || tag === "SUMMARY") return true;
+    return (
+      typeof target.closest === "function" &&
+      Boolean(target.closest('button, a, [role="button"], [role="link"]'))
+    );
+  }
+
+  function resolvePhysicalLetter(e) {
+    if (e.code && /^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase();
+    if (e.key && /^[a-zA-Z]$/.test(e.key)) return e.key.toLowerCase();
+    return null;
+  }
+
+  function resolvePhysicalDigit(e) {
+    if (e.code && /^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
+    if (e.code && /^Numpad[0-9]$/.test(e.code)) return e.code.slice(6);
+    if (e.key && /^[0-9]$/.test(e.key)) return e.key;
+    return null;
+  }
+
+  function hasNonShiftModifier(e) {
+    return Boolean(e.metaKey || e.ctrlKey || e.altKey);
+  }
+
+  function isPlainSingleKeyEvent(e) {
+    return !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+  }
+
+  function isSlashShortcut(e) {
+    if (e.repeat || e.shiftKey || hasNonShiftModifier(e)) return false;
+    return e.code === "Slash" || e.key === "/";
+  }
+
+  function isQuestionShortcut(e) {
+    if (e.repeat || hasNonShiftModifier(e)) return false;
+    return (e.code === "Slash" && Boolean(e.shiftKey)) || e.key === "?";
+  }
+
+  function isCommandSearchCombo(e) {
+    if (e.repeat || (!e.metaKey && !e.ctrlKey)) return false;
+    if (e.altKey || e.shiftKey) return false;
+    return resolvePhysicalLetter(e) === "k";
+  }
+
   window.addEventListener("keydown", (e) => {
-    if (isImeComposingEvent(e)) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    const activeEl = document.activeElement;
+    const inInput = isEditableElement(e.target) || isEditableElement(activeEl);
+
+    if (isCommandSearchCombo(e)) {
+      if (inInput && isImeComposingEvent(e)) return;
       e.preventDefault();
-      window.openSearchModal();
+      const searchModal = document.getElementById("search-modal");
+      if (searchModal && !searchModal.classList.contains("hidden")) closeSearchModal();
+      else window.openSearchModal();
       return;
     }
 
     if (e.key === "Escape") {
-      const activeTag = document.activeElement?.tagName;
+      if (inInput && isImeComposingEvent(e)) return;
+      if (activeCustomDropdown) {
+        e.preventDefault();
+        closeCustomDropdown(true);
+        return;
+      }
       const shortcutsEl = document.getElementById("shortcuts-modal");
       if (shortcutsEl && !shortcutsEl.classList.contains("hidden")) {
         window.closeShortcutsModal();
+        return;
+      }
+      const captureGuideEl = document.getElementById("capture-guide-modal");
+      if (captureGuideEl && !captureGuideEl.classList.contains("hidden")) {
+        window.closeCaptureGuideModal();
         return;
       }
       const securityIntroEl = document.getElementById("security-intro-modal");
@@ -6605,7 +8992,7 @@ document.addEventListener("DOMContentLoaded", () => {
         closeColFilterPopover();
         return;
       }
-      if (state.detailModal) {
+      if (hasVisibleDetailWindows()) {
         closeDetailModal();
         return;
       }
@@ -6613,42 +9000,103 @@ document.addEventListener("DOMContentLoaded", () => {
       closeIntakeModal();
       closeClientIntakeModal();
       closeFeedbackDrawer();
-      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
-        document.activeElement.blur();
+      if (inInput && activeEl) {
+        activeEl.blur();
       }
       return;
     }
 
+    const topModal = getTopDetailModal();
     if (
-      state.detailModal?.kind === "matter" &&
-      !state.detailModal.editing &&
+      topModal?.kind === "matter" &&
+      !activeCustomDropdown &&
       (e.key === "ArrowDown" || e.key === "ArrowUp")
     ) {
-      const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (inInput) return;
       e.preventDefault();
-      window.navigateMatterModal(e.key === "ArrowDown" ? 1 : -1);
+      window.navigateMatterModal(e.key === "ArrowDown" ? 1 : -1, topModal.stackId);
       return;
     }
 
-    // Ignore single-key shortcuts while typing inside form controls or when a modal/drawer is open
-    const el = document.activeElement;
-    const tag = el?.tagName;
+    if (activeCustomDropdown) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setDropdownActiveOption(activeCustomDropdown.activeIdx + 1);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setDropdownActiveOption(activeCustomDropdown.activeIdx - 1);
+        return;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        const opts = activeCustomDropdown.menuEl.querySelectorAll(".lv-dropdown-option");
+        const chosen = opts[activeCustomDropdown.activeIdx];
+        if (chosen) chosen.click();
+        return;
+      }
+    }
+
+    // Allow ArrowDown / ArrowUp / Enter row selection while page quick-search input has focus
     if (
-      tag === "INPUT" ||
-      tag === "TEXTAREA" ||
-      tag === "SELECT" ||
-      el?.isContentEditable ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.altKey
+      inInput &&
+      !hasNonShiftModifier(e) &&
+      !activeCustomDropdown &&
+      !isImeComposingEvent(e) &&
+      activeEl?.id &&
+      (activeEl.id === "matters-quick-search" || activeEl.id === "clients-quick-search")
     ) {
+      if (state.activeTab === "matters" && !state.matterEditMode) {
+        const rows = getFilteredMatters();
+        if (rows.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault();
+          state.focusedMatterRowIdx =
+            e.key === "ArrowDown"
+              ? Math.min(rows.length - 1, state.focusedMatterRowIdx + 1)
+              : Math.max(0, state.focusedMatterRowIdx - 1);
+          patchMattersWorkspace();
+          document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "Enter" && state.focusedMatterRowIdx >= 0 && rows[state.focusedMatterRowIdx]) {
+          e.preventDefault();
+          window.openDetailModal("matter", rows[state.focusedMatterRowIdx].id);
+          return;
+        }
+      } else if (state.activeTab === "clients" && !state.clientEditMode) {
+        const rows = getFilteredClients();
+        if (rows.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault();
+          state.focusedClientRowIdx =
+            e.key === "ArrowDown"
+              ? Math.min(rows.length - 1, state.focusedClientRowIdx + 1)
+              : Math.max(0, state.focusedClientRowIdx - 1);
+          patchClientsWorkspace();
+          document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        if (e.key === "Enter" && state.focusedClientRowIdx >= 0 && rows[state.focusedClientRowIdx]) {
+          e.preventDefault();
+          window.openDetailModal("client", rows[state.focusedClientRowIdx].id);
+          return;
+        }
+      }
+    }
+
+    // Ignore single-key shortcuts while typing inside form controls or holding modifiers
+    if (inInput || hasNonShiftModifier(e) || activeCustomDropdown) {
       return;
     }
 
-    const anyModalOpen =
-      state.detailModal ||
+    const shortcutsOpen = !document
+      .getElementById("shortcuts-modal")
+      ?.classList.contains("hidden");
+
+    const otherModalOpen =
+      hasVisibleDetailWindows() ||
       state.captureMode ||
+      !document.getElementById("capture-guide-modal")?.classList.contains("hidden") ||
       !document.getElementById("security-intro-modal")?.classList.contains("hidden") ||
       !document.getElementById("search-modal")?.classList.contains("hidden") ||
       !document.getElementById("intake-modal")?.classList.contains("hidden") ||
@@ -6656,52 +9104,56 @@ document.addEventListener("DOMContentLoaded", () => {
       !document.getElementById("capture-lightbox")?.classList.contains("hidden") ||
       !document.getElementById("capture-composer")?.classList.contains("hidden");
 
-    if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+    if (isQuestionShortcut(e)) {
+      if (!shortcutsOpen && otherModalOpen) return;
       e.preventDefault();
-      const sm = document.getElementById("shortcuts-modal");
-      if (sm && !sm.classList.contains("hidden")) window.closeShortcutsModal();
+      if (shortcutsOpen) window.closeShortcutsModal();
       else window.openShortcutsModal();
       return;
     }
 
-    if (anyModalOpen) return;
+    if (shortcutsOpen || otherModalOpen) return;
 
-    const k = e.key.toLowerCase();
-
-    // Common tab navigation (1..4) and in-page search (/)
-    if (k === "1") {
-      e.preventDefault();
-      window.switchTab("dashboard");
-      return;
-    }
-    if (k === "2") {
-      e.preventDefault();
-      window.switchTab("matters");
-      return;
-    }
-    if (k === "3") {
-      e.preventDefault();
-      window.switchTab("clients");
-      return;
-    }
-    if (k === "4") {
-      e.preventDefault();
-      window.switchTab("security");
-      return;
-    }
-    if (e.key === "/") {
+    if (isSlashShortcut(e)) {
       e.preventDefault();
       const targetSearchId =
         state.activeTab === "matters"
           ? "matters-quick-search"
           : state.activeTab === "clients"
           ? "clients-quick-search"
-          : state.activeTab === "security"
-          ? "security-audit-search"
-          : "dashboard-quick-search";
+          : state.activeTab === "dashboard"
+          ? "dashboard-quick-search"
+          : "";
       const searchEl = document.getElementById(targetSearchId);
-      if (searchEl) searchEl.focus();
+      if (searchEl) setTimeout(() => searchEl.focus(), 10);
       else window.openSearchModal();
+      return;
+    }
+
+    if (!isPlainSingleKeyEvent(e)) return;
+
+    // Common tab navigation (1..3) via physical digit or numpad
+    const digit = resolvePhysicalDigit(e);
+    if (digit === "1") {
+      e.preventDefault();
+      window.switchTab("matters");
+      return;
+    }
+    if (digit === "2") {
+      e.preventDefault();
+      window.switchTab("clients");
+      return;
+    }
+    if (digit === "3") {
+      e.preventDefault();
+      window.switchTab("dashboard");
+      return;
+    }
+
+    const k = resolvePhysicalLetter(e);
+    if (k === "k") {
+      e.preventDefault();
+      window.openSearchModal();
       return;
     }
 
@@ -6755,13 +9207,16 @@ document.addEventListener("DOMContentLoaded", () => {
         e.preventDefault();
         state.focusedMatterRowIdx = Math.min(rows.length - 1, state.focusedMatterRowIdx + 1);
         patchMattersWorkspace();
+        document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "ArrowUp" && !state.matterEditMode && rows.length > 0) {
         e.preventDefault();
         state.focusedMatterRowIdx = Math.max(0, state.focusedMatterRowIdx - 1);
         patchMattersWorkspace();
+        document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
       } else if (
         e.key === "Enter" &&
         !state.matterEditMode &&
+        !isInteractiveActivateElement(activeEl) &&
         state.focusedMatterRowIdx >= 0 &&
         rows[state.focusedMatterRowIdx]
       ) {
@@ -6793,14 +9248,17 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (e.key === "ArrowDown" && !state.clientEditMode && rows.length > 0) {
         e.preventDefault();
         state.focusedClientRowIdx = Math.min(rows.length - 1, state.focusedClientRowIdx + 1);
-        renderApp();
+        patchClientsWorkspace();
+        document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "ArrowUp" && !state.clientEditMode && rows.length > 0) {
         e.preventDefault();
         state.focusedClientRowIdx = Math.max(0, state.focusedClientRowIdx - 1);
-        renderApp();
+        patchClientsWorkspace();
+        document.querySelector('[data-kb-focused="true"]')?.scrollIntoView({ block: "nearest" });
       } else if (
         e.key === "Enter" &&
         !state.clientEditMode &&
+        !isInteractiveActivateElement(activeEl) &&
         state.focusedClientRowIdx >= 0 &&
         rows[state.focusedClientRowIdx]
       ) {
@@ -6814,15 +9272,30 @@ document.addEventListener("DOMContentLoaded", () => {
       if (k === "s") {
         e.preventDefault();
         window.switchPersona(getActivePersona().role === "owner" ? "u3" : "u1");
-      } else if (k === "r") {
-        e.preventDefault();
-        window.clearAllAuditColFilters();
-        showToast("감사 기록 필터·정렬을 초기화했습니다.");
       }
     }
-  });
+  }, { capture: true });
 
   document.getElementById("btn-close-intake").addEventListener("click", closeIntakeModal);
+
+  document
+    .getElementById("btn-open-capture-guide")
+    ?.addEventListener("click", () => window.openCaptureGuideModal());
+  document
+    .getElementById("btn-close-capture-guide")
+    ?.addEventListener("click", () => window.closeCaptureGuideModal());
+  document
+    .getElementById("btn-start-capture-guide")
+    ?.addEventListener("click", () => window.closeCaptureGuideModal());
+  document
+    .getElementById("btn-try-capture-now")
+    ?.addEventListener("click", () => {
+      window.closeCaptureGuideModal();
+      startCaptureMode();
+    });
+  document.getElementById("capture-guide-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "capture-guide-modal") window.closeCaptureGuideModal();
+  });
 
   document
     .getElementById("btn-open-security-intro")
@@ -6849,8 +9322,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const parsed = parseCaseNumber(e.target.value);
     const el = document.getElementById("intake-parsed-preview");
     el.textContent = parsed
-      ? `인식됨: ${parsed.courtName || "법원 미지정"} · ${parsed.caseNoNormalized}`
+      ? `인식됨: ${parsed.courtName || "기관 미지정"} · ${parsed.caseNoNormalized}`
       : "";
+    const courtNameInput = document.getElementById("intake-court-name");
+    if (parsed?.courtName && courtNameInput && !courtNameInput.value.trim()) {
+      courtNameInput.value = parsed.courtName;
+      const chipEl = document.getElementById("intake-court-name-chips");
+      if (chipEl) chipEl.innerHTML = renderMultiTagChipsReadonlyHtml(courtNameInput.value, "", "emerald");
+    }
+  });
+  document.getElementById("intake-court-name")?.addEventListener("input", (e) => {
+    const chipEl = document.getElementById("intake-court-name-chips");
+    if (chipEl) chipEl.innerHTML = e.target.value.trim() ? renderMultiTagChipsReadonlyHtml(e.target.value, "", "emerald") : "";
+  });
+  document.getElementById("intake-court-dept")?.addEventListener("input", (e) => {
+    const chipEl = document.getElementById("intake-court-dept-chips");
+    if (chipEl) chipEl.innerHTML = e.target.value.trim() ? renderMultiTagChipsReadonlyHtml(e.target.value, "", "slate") : "";
   });
   document.getElementById("intake-opponent-name").addEventListener("input", updateConflictPreview);
   document.getElementById("intake-form").addEventListener("submit", (e) => {
@@ -6862,13 +9349,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const clientPhone = document.getElementById("intake-client-phone").value.trim() || "010-0000-0000";
     const oppName = document.getElementById("intake-opponent-name").value.trim();
     const customTitle = document.getElementById("intake-title").value.trim();
-    const courtDept = document.getElementById("intake-court-dept").value.trim();
+    const courtNameRaw = document.getElementById("intake-court-name")?.value.trim() || "";
+    const courtNameVal = formatMultiTags(courtNameRaw) || parsed?.courtName || "서울중앙지방법원";
+    const courtDept = formatMultiTags(document.getElementById("intake-court-dept").value.trim());
     const subCat = document.getElementById("intake-sub-cat").value;
-    const isElec = document.getElementById("intake-elec").checked;
-    const mgmtNo = document.getElementById("intake-mgmt-no").value.trim();
+    const isElec = document.getElementById("intake-elec").value === "elec";
     const retaining = document.getElementById("intake-retaining").value.trim() || "김정의";
     const handling = document.getElementById("intake-handling").value.trim() || "이소속";
-    const assistant = document.getElementById("intake-assistant").value.trim() || "박송무";
+    const assistant = document.getElementById("intake-assistant").value.trim() || "윤진주";
 
     const newClientId = `c_${Date.now()}`;
     const last4 = clientPhone.replace(/\D/g, "").slice(-4) || "0000";
@@ -6885,11 +9373,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const newMatterId = `m_${Date.now()}`;
     const caseNo = parsed?.caseNoNormalized || rawCase.trim();
+    const autoMgmtNo = generateNextManagementNo();
     state.matters.unshift({
       id: newMatterId,
-      externalKey: `M-2026-${String(Date.now()).slice(-4)}`,
+      externalKey: autoMgmtNo,
       caseNo,
-      courtName: parsed?.courtName || "서울중앙지방법원",
+      courtName: courtNameVal,
       courtDepartment: courtDept,
       title: customTitle || `${clientName} · ${caseNo}`,
       subCategory: subCat,
@@ -6904,7 +9393,7 @@ document.addEventListener("DOMContentLoaded", () => {
       registeredAt: new Date().toISOString().slice(0, 10),
       registeredByName: getActivePersona().name,
       retainedOn: new Date().toISOString().slice(0, 10),
-      managementNo: mgmtNo,
+      managementNo: autoMgmtNo,
       relatedCaseNo: "",
       resultNote: "",
       spare1: "",
@@ -6921,6 +9410,10 @@ document.addEventListener("DOMContentLoaded", () => {
     closeIntakeModal();
     document.getElementById("intake-form").reset();
     document.getElementById("intake-parsed-preview").textContent = "";
+    const cnChips = document.getElementById("intake-court-name-chips");
+    if (cnChips) cnChips.innerHTML = "";
+    const cdChips = document.getElementById("intake-court-dept-chips");
+    if (cdChips) cdChips.innerHTML = "";
     showToast(`✓ ${caseNo} 사건이 데모 목록에 등록되었습니다.`);
     state.selectedMatterId = newMatterId;
     state.activeTab = "matters";
@@ -6928,10 +9421,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.openDetailModal("matter", newMatterId);
   });
 
-  // Detail modal, client intake modal, and column filter outside click
-  document.getElementById("detail-modal").addEventListener("click", (e) => {
-    if (e.target.id === "detail-modal") closeDetailModal();
-  });
+  // Client intake modal and column filter outside click
   document.getElementById("btn-close-client-intake").addEventListener("click", closeClientIntakeModal);
   document.getElementById("client-intake-modal").addEventListener("click", (e) => {
     if (e.target.id === "client-intake-modal") closeClientIntakeModal();

@@ -3,53 +3,79 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LegalVault Office — 컨셉 디자인 프리뷰 (한시적 의견 수렴)</title>
+    <title>Legal Vault Office — 컨셉 디자인 프리뷰 (한시적 의견 수렴)</title>
+    <link rel="icon" type="image/svg+xml" href="./legal-vault-office-icon.svg?v=20261211-35" />
+    <script>
+      (() => {
+        try {
+          var saved = window.localStorage.getItem("lv-office-preview-theme");
+          var pref = saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var effective = pref === "dark" ? "dark" : pref === "light" ? "light" : prefersDark ? "dark" : "light";
+          var r = document.documentElement;
+          r.classList.toggle("lv-light", effective === "light");
+          r.classList.toggle("dark", effective === "dark");
+          r.dataset.theme = effective;
+          r.style.colorScheme = effective;
+        } catch (e) {}
+      })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script
       defer
       src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js"
     ></script>
-    <link rel="stylesheet" href="./styles.css?v=20261211-8" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-35" />
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
     <!-- Top Preview Notice Banner -->
     <div
-      class="border-b border-amber-500/30 bg-gradient-to-r from-amber-950/80 via-slate-900 to-emerald-950/70 px-4 py-2 text-xs"
+      class="border-b border-amber-500/30 bg-gradient-to-r from-amber-950/80 via-slate-900 to-emerald-950/70 px-4 py-1 text-xs"
     >
       <div
         class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2"
       >
         <div class="flex flex-wrap items-center gap-2">
           <span
-            class="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300"
+            class="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300"
           >
             컨셉 디자인 프리뷰
           </span>
-          <span class="text-slate-200">
+          <span class="text-[11px] text-slate-200">
             로그인 없이 체험 가능한 <strong>가짜 샘플 데이터</strong> 화면입니다.
           </span>
           <span class="hidden text-slate-400 sm:inline">·</span>
-          <span id="deadline-countdown" class="font-medium text-emerald-300">
+          <span id="deadline-countdown" class="text-[11px] font-medium text-emerald-300">
             의견 입력 마감: 오늘 18:00 (KST)
           </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            id="btn-open-capture-guide"
+            class="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+          >
+            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>의견쓰기 안내</span>
+          </button>
           <button
             type="button"
             id="btn-open-security-intro"
-            class="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+            class="inline-flex h-7 items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
           >
-            🛡 Local-First E2EE 보안 비교
+            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Local-First E2EE 보안 비교</span>
           </button>
           <button
             type="button"
             id="btn-open-feedback-banner"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white shadow-sm hover:bg-emerald-500"
+            class="inline-flex h-7 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-500"
           >
-            <span>⬚ 영역 캡처 의견 쓰기</span>
+            <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/><path d="M12 9v6"/><path d="M9 12h6"/></svg>
+            <span>영역 캡처 의견 쓰기</span>
             <span
               id="feedback-count-badge"
-              class="rounded-full bg-slate-950/50 px-1.5 py-0.2 text-[11px]"
+              class="rounded-full bg-slate-950/50 px-1.5 py-0.2 text-[10px]"
               >0</span
             >
           </button>
@@ -62,73 +88,112 @@
       class="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md"
     >
       <div
-        class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6"
+        class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6"
       >
-        <div class="flex items-center gap-5">
+        <div class="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            data-tab="dashboard"
-            class="flex items-center gap-2.5 text-left"
+            data-tab="matters"
+            class="flex shrink-0 items-center gap-2 text-left"
           >
-            <div
-              class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30"
+            <svg
+              class="h-7 w-7 shrink-0 shadow-sm"
+              viewBox="0 0 100 100"
+              aria-hidden="true"
+              focusable="false"
             >
+              <defs>
+                <clipPath id="lvOfficePlateHdr">
+                  <rect width="100" height="100" rx="22" />
+                </clipPath>
+              </defs>
+              <g clip-path="url(#lvOfficePlateHdr)">
+                <rect width="100" height="100" fill="#A21111" />
+                <path d="M0 100L100 0V100Z" fill="#111111" />
+                <line x1="0" y1="100" x2="100" y2="0" stroke="rgba(255,255,255,0.09)" stroke-width="1.2" />
+              </g>
+              <path d="M20 22C20 19.8 21.8 18 24 18H54C56.2 18 58 19.8 58 22V34H76C78.2 34 80 35.8 80 38V77H20V22Z" fill="#FFFFFF" />
+              <rect x="15" y="76" width="70" height="5.5" rx="2.75" fill="#FFFFFF" />
+              <rect x="57.2" y="34" width="1.6" height="42" fill="#D9DEE6" />
+              <rect x="27" y="26" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="42" y="26" width="9" height="8" rx="1.8" fill="#FF9B29" />
+              <rect x="27" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="42" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="27" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="42" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="34" y="65" width="10" height="12" rx="1.8" fill="#A21111" />
+              <rect x="64.5" y="42" width="9" height="8" rx="1.8" fill="#111111" />
+              <rect x="64.5" y="55" width="9" height="8" rx="1.8" fill="#111111" />
+            </svg>
+            <div class="flex items-center gap-1.5">
               <svg
-                class="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 1020 148"
+                class="h-[16px] w-auto text-slate-100"
+                role="img"
+                aria-label="Legal Vault Office"
               >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
+                <g transform="translate(0 28)" fill="none" stroke-width="17" stroke-linejoin="round" stroke-linecap="square">
+                  <g stroke="currentColor">
+                    <path transform="translate(0 0)" d="M10 8V77Q10 84 16.1 84H54.2" />
+                    <path transform="translate(70.2 0)" d="M10 57H52.4V48Q52.4 32 38.6 32H24.7Q10 32 10 49V67Q10 84 24.7 84H49.8" />
+                    <path transform="translate(137.7 0)" d="M52.4 34H25.6Q10 34 10 51V66Q10 82 25.6 82H38.6Q52.4 82 52.4 66V34M52.4 66V96Q52.4 110 39.4 110H14.3" />
+                    <path transform="translate(206.1 0)" d="M14.3 34Q23.8 29 35.1 32Q52.4 34 52.4 49V84M52.4 56H25.6Q10 56 10 70Q10 84 25.6 84H36Q52.4 84 52.4 68" />
+                    <path transform="translate(274.3 0)" d="M12 8V74Q12 84 20 84H25.6" />
+                    <path transform="translate(333.2 0)" d="M8 8L30.7 79Q32.5 85 36 85Q39.4 85 41.2 79L63.9 8" />
+                    <path transform="translate(416.7 0)" d="M14.3 34Q23.8 29 35.1 32Q52.4 34 52.4 49V84M52.4 56H25.6Q10 56 10 70Q10 84 25.6 84H36Q52.4 84 52.4 68" />
+                    <path transform="translate(485.1 0)" d="M10 34V67Q10 84 25.6 84H38.6Q52.4 84 52.4 67V34" />
+                    <path transform="translate(553.3 0)" d="M12 8V74Q12 84 20 84H25.6" />
+                    <path transform="translate(594.9 0)" d="M22.8 15V70Q22.8 84 34.8 84H43.4M10 34H43.4" />
+                  </g>
+                  <g style="stroke:var(--lv-wordmark-suffix,#FF6561)">
+                    <path transform="translate(680 0)" d="M26 8H40Q56 8 56 26V66Q56 84 40 84H26Q10 84 10 66V26Q10 8 26 8Z" />
+                    <path transform="translate(751.5 0)" d="M41 8H33Q21 8 21 22V84M10 34H41" />
+                    <path transform="translate(808 0)" d="M41 8H33Q21 8 21 22V84M10 34H41" />
+                    <path transform="translate(862.5 0)" d="M12 8V8.5M12 35V84" />
+                    <path transform="translate(890.5 0)" d="M50.6 32H24.7Q10 32 10 49V67Q10 84 24.7 84H50.6" />
+                    <path transform="translate(956.2 0)" d="M10 57H52.4V48Q52.4 32 38.6 32H24.7Q10 32 10 49V67Q10 84 24.7 84H49.8" />
+                  </g>
+                </g>
               </svg>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5">
-                <span class="text-sm font-bold tracking-tight text-white"
-                  >LegalVault Office</span
-                >
-                <span
-                  class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300"
-                  >CONCEPT</span
-                >
-              </div>
-              <p class="text-[11px] text-slate-400">
-                법률사무소 정의 (1~5인 파일럿) · 로탑 25열 &amp; RLS 체험
-              </p>
+              <span
+                class="hidden rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300 xl:inline-block"
+                >CONCEPT</span
+              >
             </div>
           </button>
 
           <nav id="main-nav" class="hidden items-center gap-1 lg:flex">
             <button
               type="button"
-              data-tab="dashboard"
-              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+              data-tab="matters"
+              class="nav-tab inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium"
             >
-              <span>대시보드</span>
+              <span>사건 관리</span>
               <kbd class="lv-kbd opacity-65">1</kbd>
             </button>
             <button
               type="button"
-              data-tab="matters"
-              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+              data-tab="clients"
+              class="nav-tab inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium"
             >
-              <span>사건 관리</span>
+              <span>고객 · PII</span>
               <kbd class="lv-kbd opacity-65">2</kbd>
             </button>
             <button
               type="button"
-              data-tab="clients"
-              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+              data-tab="dashboard"
+              class="nav-tab inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium"
             >
-              <span>고객 · PII</span>
+              <span>최근</span>
               <kbd class="lv-kbd opacity-65">3</kbd>
             </button>
             <button
               type="button"
               data-tab="security"
-              class="nav-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+              hidden
+              aria-hidden="true"
+              class="nav-tab hidden h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium"
             >
               <span>보안 · 권한매핑</span>
               <kbd class="lv-kbd opacity-65">4</kbd>
@@ -138,30 +203,34 @@
               data-tab="vault"
               hidden
               aria-hidden="true"
-              class="nav-tab hidden rounded-lg px-3 py-1.5 text-xs font-medium"
+              class="nav-tab hidden h-8 rounded-lg px-2.5 text-xs font-medium"
             >
               문서고 · 확장 컨셉
             </button>
           </nav>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <label class="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 md:inline-flex">
-            <span class="text-slate-400">접속 역할:</span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="hidden h-8 items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 text-[11px] text-slate-300 md:inline-flex">
+            <span class="text-slate-400">역할:</span>
             <select
               id="role-switcher"
+              aria-label="접속 역할"
               class="bg-transparent font-medium text-emerald-300 outline-none"
             >
-              <option value="u3" selected class="bg-slate-900">박송무 과장 (직원 · 담당변호사 연동)</option>
+              <option value="u3" selected class="bg-slate-900">윤진주 부장 (송무직원 · 4인 변호사 담당)</option>
               <option value="u2" class="bg-slate-900">이소속 변호사 (본인사건)</option>
+              <option value="u5" class="bg-slate-900">박민준 변호사 (본인사건)</option>
+              <option value="u6" class="bg-slate-900">정수빈 변호사 (본인사건)</option>
               <option value="u1" class="bg-slate-900">김정의 대표 (관리자 · 전체)</option>
             </select>
-          </label>
+          </div>
 
           <button
             type="button"
             id="btn-open-search"
-            class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white"
+            title="통합 검색 열기 (K 또는 ⌘K / Ctrl+K)"
+            class="flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white"
           >
             <svg
               class="h-3.5 w-3.5 text-emerald-400"
@@ -173,30 +242,72 @@
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
             </svg>
-            <span class="hidden sm:inline"
-              >사건번호 · 초성(ㅎㄱㄷ) · 뒷4자리 검색</span
-            >
-            <span class="sm:hidden">통합검색</span>
+            <span class="hidden xl:inline">사건 · 초성 · 뒷4자리</span>
+            <span class="xl:hidden">통합검색</span>
             <kbd
               class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
-              >⌘K</kbd
+              >K</kbd
             >
           </button>
+
+          <div
+            id="theme-switcher"
+            role="radiogroup"
+            aria-label="화면 테마 선택"
+            class="inline-flex h-8 items-center rounded-lg border border-slate-700 bg-slate-900 p-0.5 text-[11px]"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked="false"
+              data-theme-choice="light"
+              onclick="window.setPreviewTheme('light')"
+              title="라이트 모드"
+              class="lv-theme-btn inline-flex h-6 items-center gap-1 rounded-md px-2 font-medium text-slate-300 transition"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              <span>라이트</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="false"
+              data-theme-choice="dark"
+              onclick="window.setPreviewTheme('dark')"
+              title="다크 모드"
+              class="lv-theme-btn inline-flex h-6 items-center gap-1 rounded-md px-2 font-medium text-slate-300 transition"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span>다크</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="true"
+              data-theme-choice="system"
+              onclick="window.setPreviewTheme('system')"
+              title="시스템 설정 따름"
+              class="lv-theme-btn inline-flex h-6 items-center gap-1 rounded-md px-2 font-medium text-slate-300 transition"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+              <span class="hidden sm:inline">시스템</span>
+            </button>
+          </div>
 
           <button
             type="button"
             id="btn-open-shortcuts"
             title="키보드 단축키 보기 (?)"
-            class="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white md:inline-flex"
+            class="hidden h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-300 hover:border-emerald-500/60 hover:text-white md:inline-flex"
           >
-            <span>⌨ 단축키</span>
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg>
             <kbd class="lv-kbd">?</kbd>
           </button>
 
           <button
             type="button"
             id="btn-open-feedback-header"
-            class="hidden items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 sm:inline-flex"
+            class="hidden h-8 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 sm:inline-flex"
           >
             의견 목록
           </button>
@@ -205,15 +316,8 @@
 
       <!-- Mobile / Tablet Navigation -->
       <div
-        class="flex gap-1 overflow-x-auto border-t border-slate-800/80 px-4 py-2 lg:hidden"
+        class="flex gap-1 overflow-x-auto border-t border-slate-800/80 px-4 py-1.5 lg:hidden"
       >
-        <button
-          type="button"
-          data-tab="dashboard"
-          class="nav-tab shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
-        >
-          대시보드
-        </button>
         <button
           type="button"
           data-tab="matters"
@@ -230,8 +334,17 @@
         </button>
         <button
           type="button"
-          data-tab="security"
+          data-tab="dashboard"
           class="nav-tab shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
+        >
+          최근
+        </button>
+        <button
+          type="button"
+          data-tab="security"
+          hidden
+          aria-hidden="true"
+          class="nav-tab hidden shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
         >
           보안 · 권한매핑
         </button>
@@ -248,7 +361,7 @@
     </header>
 
     <!-- Main Dynamic Content -->
-    <main id="app-content" class="mx-auto max-w-7xl px-4 py-6 pb-16 sm:px-6"></main>
+    <main id="app-content" class="mx-auto max-w-7xl px-4 py-2.5 pb-10 sm:px-6"></main>
 
     <!-- Context Keyboard Shortcut Hint Bar -->
     <div
@@ -276,14 +389,16 @@
         title="화면에 표시된 영역 의견 핀 보이기/숨기기"
         class="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-slate-900/95 px-3 py-2.5 text-xs font-medium text-emerald-300 shadow-xl backdrop-blur-sm hover:bg-slate-800"
       >
-        <span>📍 핀</span>
+        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span>핀</span>
       </button>
       <button
         type="button"
         id="btn-open-feedback-float"
         class="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/95 px-3.5 py-2.5 text-xs font-medium text-slate-200 shadow-xl backdrop-blur-sm hover:border-slate-500 hover:text-white"
       >
-        <span>💬 의견</span>
+        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>의견</span>
         <span
           id="feedback-count-float"
           class="rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] text-emerald-300"
@@ -433,11 +548,10 @@
             class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
           >
             <option value="general">전체 컨셉 / 공통</option>
-            <option value="dashboard">대시보드 / 기일 알림</option>
             <option value="matters">사건 관리 / 로탑 25열</option>
-            <option value="search">통합 검색 (Cmd+K)</option>
             <option value="clients">고객 관리 / PII 마스킹</option>
-            <option value="security">보안 · 권한매핑 · Kill Switch</option>
+            <option value="dashboard">최근 / 기일 알림</option>
+            <option value="search">통합 검색 (Cmd+K)</option>
           </select>
         </div>
 
@@ -447,15 +561,16 @@
             type="text"
             maxlength="30"
             required
-            placeholder="닉네임 * (예: 김변호사)"
-            class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+            value="윤진주_부장님"
+            placeholder="닉네임 * (예: 윤진주_부장님)"
+            class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
           />
           <input
             id="cc-password"
             type="password"
             required
             placeholder="비밀번호 *"
-            class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+            class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
           />
         </div>
 
@@ -546,15 +661,16 @@
                   type="text"
                   maxlength="30"
                   required
+                  value="윤진주_부장님"
                   placeholder="닉네임 *"
-                  class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+                  class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
                 />
                 <input
                   id="lb-password"
                   type="password"
                   required
                   placeholder="비밀번호 *"
-                  class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+                  class="h-9 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
                 />
               </div>
               <label class="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
@@ -637,6 +753,10 @@
           <button type="button" class="quick-search-chip ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700" data-q="LV-2026">LV-2026</button>
         </div>
         <div id="search-modal-results" class="custom-scroll max-h-80 overflow-y-auto p-2"></div>
+        <div class="flex items-center justify-between border-t border-slate-800 bg-slate-950/60 px-4 py-2 text-[11px] text-slate-400">
+          <span>↑↓ 항목 이동 · Enter 열기 · ESC 닫기</span>
+          <span>초성 · 뒷4자리 · 사건번호 즉시 검색</span>
+        </div>
       </div>
     </div>
 
@@ -680,7 +800,7 @@
                 type="text"
                 required
                 placeholder="예: 서울중앙 2026가합99999"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
               <p id="intake-parsed-preview" class="mt-1 text-[11px] text-emerald-400"></p>
             </div>
@@ -690,26 +810,40 @@
                 id="intake-title"
                 type="text"
                 placeholder="비워두면 의뢰인명 + 사건번호로 자동 생성"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
             </div>
           </div>
 
-          <div class="grid gap-2.5 sm:grid-cols-3">
+          <div class="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label class="mb-1 block text-xs text-slate-300">계속부서</label>
+              <label class="mb-1 block text-xs text-slate-300">법원·공소청·경찰 등 기관 (복수 입력)</label>
+              <input
+                id="intake-court-name"
+                type="text"
+                placeholder="예: 서울중앙지방법원, 공소청, 서초경찰서 (쉼표로 복수 입력)"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
+              />
+              <div id="intake-court-name-chips" class="mt-1 flex flex-wrap gap-1"></div>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">담당부·재판장·주심판사·주임검사·담당수사관 등 (복수 입력)</label>
               <input
                 id="intake-court-dept"
                 type="text"
-                placeholder="예: 민사합의 제15부"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                placeholder="예: 민사합의 제15부, 주심판사, 주임검사, 담당수사관 (복수 입력)"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
+              <div id="intake-court-dept-chips" class="mt-1 flex flex-wrap gap-1"></div>
             </div>
+          </div>
+
+          <div class="grid gap-2.5 sm:grid-cols-2">
             <div>
               <label class="mb-1 block text-xs text-slate-300">소분류</label>
               <select
                 id="intake-sub-cat"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               >
                 <option value="민사">민사</option>
                 <option value="형사">형사</option>
@@ -719,11 +853,15 @@
                 <option value="기타">기타</option>
               </select>
             </div>
-            <div class="flex items-end pb-2">
-              <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
-                <input id="intake-elec" type="checkbox" checked class="h-4 w-4 accent-emerald-500" />
-                전자소송 (ELEC)
-              </label>
+            <div>
+              <label class="mb-1 block text-xs text-slate-300">소송방식</label>
+              <select
+                id="intake-elec"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
+              >
+                <option value="elec" selected>전자소송</option>
+                <option value="paper">종이소송</option>
+              </select>
             </div>
           </div>
 
@@ -735,7 +873,7 @@
                 type="text"
                 required
                 placeholder="예: 정서연"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
             </div>
             <div>
@@ -744,7 +882,7 @@
                 id="intake-client-pos"
                 type="text"
                 placeholder="피고 / 원고 / 피의자"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
             </div>
             <div>
@@ -753,7 +891,7 @@
                 id="intake-client-phone"
                 type="text"
                 placeholder="010-3333-4444"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
             </div>
           </div>
@@ -765,17 +903,18 @@
                 id="intake-opponent-name"
                 type="text"
                 placeholder="예: 주식회사 알파상사"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
+                class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
               />
             </div>
             <div>
-              <label class="mb-1 block text-xs text-slate-300">관리번호</label>
-              <input
-                id="intake-mgmt-no"
-                type="text"
-                placeholder="예: LV-2026-099"
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
-              />
+              <label class="mb-1 block text-xs text-slate-300">관리번호 (시스템 자동 부여)</label>
+              <div
+                id="intake-mgmt-preview"
+                class="flex h-9 w-full items-center rounded-lg border border-slate-700 bg-slate-900/70 px-3 font-mono text-xs text-slate-300"
+                title="등록 시 시스템이 자동으로 부여하며 수정할 수 없습니다."
+              >
+                등록 시 자동 부여 (LV-2026-NNNN)
+              </div>
             </div>
           </div>
 
@@ -784,25 +923,25 @@
               id="intake-retaining"
               type="text"
               placeholder="수임 (예: 김정의)"
-              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+              class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
             />
             <input
               id="intake-handling"
               type="text"
               placeholder="수행 (예: 이소속)"
-              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+              class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
             />
             <input
               id="intake-assistant"
               type="text"
-              placeholder="보조 (예: 박송무)"
-              class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+              placeholder="보조 (예: 윤진주)"
+              class="h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white outline-none focus:border-emerald-500"
             />
           </div>
 
           <button
             type="submit"
-            class="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500"
+            class="h-9 w-full rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-500"
           >
             데모 목록에 사건 추가
           </button>
@@ -816,16 +955,13 @@
       class="fixed z-40 hidden w-64 rounded-xl border border-slate-700 bg-slate-900 p-3 text-left text-xs text-slate-100 shadow-2xl"
     ></div>
 
-    <!-- Centered Row Detail Modal (Matters & Clients) -->
+    <!-- Floating Entity Windows Root & Bottom Window Dock (Matters, Clients & Parties) -->
+    <div id="detail-modal-stack-root" class="pointer-events-none fixed inset-0 z-[60]"></div>
     <div
-      id="detail-modal"
-      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-xs"
-    >
-      <div
-        id="detail-modal-card"
-        class="custom-scroll flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
-      ></div>
-    </div>
+      id="lv-window-dock"
+      data-capture-ignore="true"
+      class="hidden fixed bottom-3 left-4 z-[130] max-w-[calc(100vw-24rem)] items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs"
+    ></div>
 
     <!-- Client Intake Modal -->
     <div
@@ -954,7 +1090,7 @@
           </button>
         </div>
 
-        <div class="custom-scroll flex-1 space-y-5 overflow-y-auto p-5">
+        <div data-scroll-key="feedback-list" class="custom-scroll flex-1 space-y-5 overflow-y-auto p-5">
           <div
             id="feedback-closed-banner"
             class="hidden rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200"
@@ -984,11 +1120,10 @@
                 class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
               >
                 <option value="general">전체 컨셉 / 공통</option>
-                <option value="dashboard">대시보드 / 기일 알림</option>
                 <option value="matters">사건 관리 / 로탑 25열</option>
-                <option value="search">통합 검색 (Cmd+K)</option>
                 <option value="clients">고객 관리 / PII 마스킹</option>
-                <option value="security">보안 · 권한매핑 · Kill Switch</option>
+                <option value="dashboard">최근 / 기일 알림</option>
+                <option value="search">통합 검색 (Cmd+K)</option>
               </select>
             </div>
 
@@ -1002,8 +1137,9 @@
                   type="text"
                   maxlength="30"
                   required
-                  placeholder="예: 김변호사"
-                  class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                  value="윤진주_부장님"
+                  placeholder="예: 윤진주_부장님"
+                  class="h-9 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs text-white outline-none focus:border-emerald-500"
                 />
               </div>
               <div>
@@ -1015,7 +1151,7 @@
                   type="password"
                   required
                   placeholder="공유받은 비밀번호 입력"
-                  class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                  class="h-9 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs text-white outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -1098,14 +1234,14 @@
       </div>
     </aside>
 
-    <!-- On-Entry Local-First E2EE Security Comparison Modal (shown every entry) -->
+    <!-- On-Demand Local-First E2EE Security Comparison Modal -->
     <div
       id="security-intro-modal"
       data-capture-ignore="true"
       role="dialog"
       aria-modal="true"
       aria-labelledby="security-intro-title"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 sm:p-5 backdrop-blur-sm"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 p-3 sm:p-5 backdrop-blur-sm"
     >
       <div
         class="lv-modal-pop custom-scroll max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-emerald-500/35 bg-slate-900 shadow-2xl"
@@ -1145,7 +1281,7 @@
               </span>
             </div>
 
-            <div class="rounded-lg border border-rose-500/20 bg-slate-950/85 p-2">
+            <div class="lv-keep-dark-diagram rounded-lg border border-rose-500/20 bg-slate-950/85 p-2">
               <svg viewBox="0 0 340 165" class="h-40 w-full" role="img" aria-label="기존 중앙 서버형 데이터 흐름: 평문이 중앙 서버로 이동하고 서버 침해 시 노출될 수 있음">
                 <!-- Connection line -->
                 <line x1="102" y1="74" x2="226" y2="74" stroke="#fb7185" stroke-width="2" class="lv-dash-flow" stroke-opacity="0.7" />
@@ -1192,16 +1328,42 @@
             </ul>
           </div>
 
-          <!-- Right: LegalVault Office (Local-First E2EE) -->
+          <!-- Right: Legal Vault Office (Local-First E2EE) -->
           <div class="rounded-xl border border-emerald-500/45 bg-emerald-950/15 p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-bold text-emerald-200">LegalVault Office · Local-First E2EE</span>
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-200">
+                <svg class="h-5 w-5 shrink-0" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                  <defs>
+                    <clipPath id="lvOfficePlateModal">
+                      <rect width="100" height="100" rx="22" />
+                    </clipPath>
+                  </defs>
+                  <g clip-path="url(#lvOfficePlateModal)">
+                    <rect width="100" height="100" fill="#A21111" />
+                    <path d="M0 100L100 0V100Z" fill="#111111" />
+                    <line x1="0" y1="100" x2="100" y2="0" stroke="rgba(255,255,255,0.09)" stroke-width="1.2" />
+                  </g>
+                  <path d="M20 22C20 19.8 21.8 18 24 18H54C56.2 18 58 19.8 58 22V34H76C78.2 34 80 35.8 80 38V77H20V22Z" fill="#FFFFFF" />
+                  <rect x="15" y="76" width="70" height="5.5" rx="2.75" fill="#FFFFFF" />
+                  <rect x="57.2" y="34" width="1.6" height="42" fill="#D9DEE6" />
+                  <rect x="27" y="26" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="42" y="26" width="9" height="8" rx="1.8" fill="#FF9B29" />
+                  <rect x="27" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="42" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="27" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="42" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="34" y="65" width="10" height="12" rx="1.8" fill="#A21111" />
+                  <rect x="64.5" y="42" width="9" height="8" rx="1.8" fill="#111111" />
+                  <rect x="64.5" y="55" width="9" height="8" rx="1.8" fill="#111111" />
+                </svg>
+                Legal Vault Office · Local-First E2EE
+              </span>
               <span class="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                 종단간 암호화 (Zero-Knowledge)
               </span>
             </div>
 
-            <div class="rounded-lg border border-emerald-500/25 bg-slate-950/90 p-2">
+            <div class="lv-keep-dark-diagram rounded-lg border border-emerald-500/25 bg-slate-950/90 p-2">
               <svg viewBox="0 0 340 165" class="h-40 w-full" role="img" aria-label="LegalVault Office Local-First E2EE 데이터 흐름: 사무소 기기 내부에서 키로 암호화한 뒤 암호문만 동기화됨">
                 <!-- Local Trust Boundary Box -->
                 <rect x="8" y="14" width="160" height="114" rx="12" fill="#064e3b" fill-opacity="0.18" stroke="#10b981" stroke-width="1.4" stroke-dasharray="4 3" />
@@ -1287,7 +1449,7 @@
 
           <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
             <span class="text-[11px] text-slate-400">
-              ※ 현재 안내 창은 화면 진입 시 매번 표시됩니다. 상단 <strong>🛡 Local-First E2EE 보안 비교</strong>에서 언제든 다시 볼 수 있습니다.
+              ※ 상단 <strong>🛡 Local-First E2EE 보안 비교</strong> 버튼에서 언제든 다시 보실 수 있습니다.
             </span>
             <button
               type="button"
@@ -1295,6 +1457,246 @@
               class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500"
             >
               이해했습니다 · 체험 시작하기 →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- On-Entry Region-Capture Feedback Guide Modal for 윤진주 부장님 -->
+    <div
+      id="capture-guide-modal"
+      data-capture-ignore="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="capture-guide-title"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 sm:p-5 backdrop-blur-sm"
+    >
+      <div
+        class="lv-modal-pop custom-scroll max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-emerald-500/40 bg-slate-900 shadow-2xl"
+      >
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4 sm:px-6">
+          <div>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+              <svg class="h-4 w-4 shrink-0" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                <defs>
+                  <clipPath id="lvOfficePlateGuide">
+                    <rect width="100" height="100" rx="22" />
+                  </clipPath>
+                </defs>
+                <g clip-path="url(#lvOfficePlateGuide)">
+                  <rect width="100" height="100" fill="#A21111" />
+                  <path d="M0 100L100 0V100Z" fill="#111111" />
+                  <line x1="0" y1="100" x2="100" y2="0" stroke="rgba(255,255,255,0.09)" stroke-width="1.2" />
+                </g>
+                <path d="M20 22C20 19.8 21.8 18 24 18H54C56.2 18 58 19.8 58 22V34H76C78.2 34 80 35.8 80 38V77H20V22Z" fill="#FFFFFF" />
+                <rect x="15" y="76" width="70" height="5.5" rx="2.75" fill="#FFFFFF" />
+                <rect x="57.2" y="34" width="1.6" height="42" fill="#D9DEE6" />
+                <rect x="27" y="26" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="42" y="26" width="9" height="8" rx="1.8" fill="#FF9B29" />
+                <rect x="27" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="42" y="39" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="27" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="42" y="52" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="34" y="65" width="10" height="12" rx="1.8" fill="#A21111" />
+                <rect x="64.5" y="42" width="9" height="8" rx="1.8" fill="#111111" />
+                <rect x="64.5" y="55" width="9" height="8" rx="1.8" fill="#111111" />
+              </svg>
+              윤진주 부장님께 드리는 화면 의견 작성 안내
+            </span>
+            <h2 id="capture-guide-title" class="mt-2.5 text-lg font-bold text-white sm:text-xl">
+              윤진주 부장님! 화면의 원하는 영역을 캡처해 바로 의견을 남겨주세요^^
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-300">
+              프리뷰 화면을 보시다가 수정·보완이 필요한 부분이나 아이디어를 <strong class="text-emerald-300">버튼 클릭 → 드래그 영역 선택 → 코멘트 작성</strong> 3단계로 바로 남기실 수 있습니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            id="btn-close-capture-guide"
+            aria-label="의견쓰기 안내 닫기"
+            class="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-400 hover:border-slate-500 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Body: Animated Visual Guide + 3-Step Instructions -->
+        <div class="space-y-4 p-5 sm:p-6">
+          <!-- 3-Stage Synchronized Animated Visual Guide (dark frame preserved in light mode) -->
+          <div class="lv-keep-dark-diagram rounded-xl border border-emerald-500/35 bg-slate-950 p-3">
+            <svg viewBox="0 0 600 184" class="h-44 w-full" role="img" aria-label="영역 캡처 의견쓰기 3단계 애니메이션: 1. 영역 캡처 의견 쓰기 버튼 클릭, 2. 마우스 드래그로 네모 영역 선택, 3. 코멘트 작성 후 댓글 등록">
+              <!-- Top 3-Stage Progress Pills -->
+              <g class="lv-cg-step lv-cg-step1">
+                <rect x="8" y="4" width="184" height="20" rx="10" stroke-width="1.2" />
+                <text x="100" y="17.2" text-anchor="middle" font-size="9" font-weight="700">① 영역 캡처 버튼 클릭</text>
+              </g>
+              <g class="lv-cg-step lv-cg-step2">
+                <rect x="208" y="4" width="184" height="20" rx="10" stroke-width="1.2" />
+                <text x="300" y="17.2" text-anchor="middle" font-size="9" font-weight="700">② 마우스 드래그 영역 선택</text>
+              </g>
+              <g class="lv-cg-step lv-cg-step3">
+                <rect x="408" y="4" width="184" height="20" rx="10" stroke-width="1.2" />
+                <text x="500" y="17.2" text-anchor="middle" font-size="9" font-weight="700">③ 코멘트 작성 · 저장</text>
+              </g>
+
+              <!-- Left Mock Window Frame -->
+              <rect x="8" y="32" width="380" height="142" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1.3" />
+              <!-- Mock Top Bar -->
+              <rect x="8" y="32" width="380" height="24" rx="10" fill="#1e293b" />
+              <circle cx="24" cy="44" r="3.5" fill="#64748b" />
+              <circle cx="36" cy="44" r="3.5" fill="#64748b" />
+              <rect x="52" y="41" width="90" height="6" rx="3" fill="#475569" />
+
+              <!-- Step 1 Target Button inside Top Bar -->
+              <g class="lv-cg-cta-btn">
+                <rect x="272" y="36.5" width="106" height="15" rx="4.5" fill="#059669" stroke="#34d399" stroke-width="0.9" />
+                <text x="325" y="46.8" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="700">⬚ 영역 캡처 의견 쓰기</text>
+              </g>
+              <!-- Click Ripple at CTA Button -->
+              <circle cx="325" cy="44" r="12" fill="none" stroke="#6ee7b7" stroke-width="2" class="lv-cg-click-ripple" />
+
+              <!-- Mock Table Rows inside Window -->
+              <rect x="20" y="65" width="356" height="16" rx="4" fill="#1e293b" />
+              <rect x="20" y="87" width="356" height="18" rx="4" fill="#0b1220" stroke="#1e293b" />
+              <rect x="20" y="111" width="356" height="18" rx="4" fill="#0b1220" stroke="#1e293b" />
+              <rect x="20" y="135" width="356" height="18" rx="4" fill="#0b1220" stroke="#1e293b" />
+              <rect x="28" y="70" width="60" height="6" rx="2" fill="#64748b" />
+              <rect x="108" y="70" width="76" height="6" rx="2" fill="#64748b" />
+              <rect x="208" y="70" width="84" height="6" rx="2" fill="#64748b" />
+              <rect x="28" y="93" width="54" height="5" rx="2" fill="#94a3b8" />
+              <rect x="108" y="93" width="88" height="5" rx="2" fill="#94a3b8" />
+              <rect x="208" y="93" width="68" height="5" rx="2" fill="#94a3b8" />
+              <rect x="28" y="117" width="64" height="5" rx="2" fill="#94a3b8" />
+              <rect x="108" y="117" width="96" height="5" rx="2" fill="#94a3b8" />
+              <rect x="208" y="117" width="74" height="5" rx="2" fill="#94a3b8" />
+
+              <!-- Step 2 Animated Drag Selection Box (expands from top-left 96,82 -> 290,140) -->
+              <g transform="translate(96, 82)">
+                <g class="lv-cg-drag-box">
+                  <rect x="0" y="0" width="194" height="58" rx="4" fill="#10b981" fill-opacity="0.18" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" />
+                </g>
+              </g>
+              <text x="193" y="132" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700" class="lv-cg-drag-label">
+                드래그로 캡처 영역 선택
+              </text>
+
+              <!-- Attached Pin Badge #1 -->
+              <g class="lv-cg-pin">
+                <circle cx="290" cy="82" r="10.5" fill="#10b981" stroke="#ffffff" stroke-width="2" />
+                <text x="290" y="85.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800">1</text>
+              </g>
+
+              <!-- Arrow to Comment Composer Card -->
+              <g class="lv-cg-arrow">
+                <line x1="304" y1="88" x2="404" y2="88" stroke="#34d399" stroke-width="1.8" class="lv-dash-flow" />
+                <polygon points="402,83 412,88 402,93" fill="#34d399" />
+              </g>
+
+              <!-- Step 3 Right Capture + Comment Composer Card -->
+              <g class="lv-cg-comment-card">
+                <rect x="414" y="34" width="178" height="136" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+                <rect x="424" y="44" width="158" height="42" rx="6" fill="#022c22" stroke="#34d399" stroke-opacity="0.55" />
+                <text x="503" y="62" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700">📸 선택 영역 자동 캡처됨</text>
+                <text x="503" y="76" text-anchor="middle" fill="#a7f3d0" font-size="7.5">(클릭하면 원본 크기로 확대)</text>
+                <text x="426" y="100" fill="#cbd5e1" font-size="8.5" font-weight="700">윤진주_부장님 · #1 핀</text>
+
+                <!-- Typing Input Box -->
+                <rect x="424" y="106" width="158" height="22" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+                <text x="431" y="120" fill="#f8fafc" font-size="8">사건번호 열을 더 앞쪽으로 배치</text>
+                <!-- Smooth Left-to-Right Uncover Curtain + Typing Caret -->
+                <rect x="429" y="109" width="144" height="16" fill="#1e293b" class="lv-cg-type-curtain" />
+                <rect x="430" y="111.5" width="1.6" height="11" rx="0.8" fill="#34d399" class="lv-cg-caret" />
+
+                <!-- Submit Button State: 댓글 등록 -> ✓ 의견 저장됨 -->
+                <g class="lv-cg-btn-idle">
+                  <rect x="514" y="136" width="68" height="20" rx="5" fill="#059669" />
+                  <text x="548" y="149" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="700">댓글 등록</text>
+                </g>
+                <g class="lv-cg-btn-done">
+                  <rect x="504" y="136" width="78" height="20" rx="5" fill="#10b981" stroke="#a7f3d0" stroke-width="1" />
+                  <text x="543" y="149" text-anchor="middle" fill="#022c22" font-size="8" font-weight="800">✓ 의견 저장됨</text>
+                </g>
+              </g>
+
+              <!-- Submit Click Ripple -->
+              <circle cx="548" cy="146" r="12" fill="none" stroke="#6ee7b7" stroke-width="2" class="lv-cg-submit-ripple" />
+
+              <!-- Animated Mouse Cursor (pointer tip at 0,0) -->
+              <g class="lv-cg-cursor">
+                <g class="lv-cg-cursor-press">
+                  <path
+                    d="M0 0 L0 15.5 L4.2 12 L7.2 18 L9.8 16.8 L6.8 10.8 L12 10.4 Z"
+                    fill="#ffffff"
+                    stroke="#0f172a"
+                    stroke-width="1.4"
+                    stroke-linejoin="round"
+                  />
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- 3-Step Cards -->
+          <div class="grid gap-3 md:grid-cols-3">
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <span class="inline-flex rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                STEP 1 · 버튼 클릭
+              </span>
+              <p class="mt-2 text-xs font-semibold text-white">상단 녹색 버튼 클릭</p>
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                화면 우측 상단 <strong class="text-emerald-300">⬚ 영역 캡처 의견 쓰기</strong> 버튼을 누르면 캡처 모드가 시작됩니다.
+              </p>
+            </div>
+
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <span class="inline-flex rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                STEP 2 · 마우스 드래그
+              </span>
+              <p class="mt-2 text-xs font-semibold text-white">네모 영역 클릭 &amp; 드래그</p>
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                의견을 주실 화면 위에서 마우스를 클릭한 채 네모 모양으로 드래그하면 해당 부분만 즉시 캡처됩니다. (<kbd class="lv-kbd">Esc</kbd> 취소)
+              </p>
+            </div>
+
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <span class="inline-flex rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                STEP 3 · 코멘트 작성
+              </span>
+              <p class="mt-2 text-xs font-semibold text-white">의견 입력 후 등록</p>
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                자동으로 열리는 창(작성자 <strong class="text-slate-200">윤진주_부장님</strong> 기본 입력)에 간단한 비밀번호·코멘트를 적고 <strong class="text-slate-200">댓글 등록</strong>을 누르면 완료됩니다.
+              </p>
+            </div>
+          </div>
+
+          <!-- Tip Banner -->
+          <div class="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
+            💡 <strong>참고 팁:</strong> 사건 관리 · 고객 · 최근 탭을 자유롭게 이동하며 여러 곳에 의견을 남기실 수 있고, 우측 상단의 <strong>☀ 라이트 / 🌙 다크</strong> 버튼으로 편한 화면 모드를 선택하실 수 있습니다.
+          </div>
+        </div>
+
+        <!-- Footer CTAs -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950/60 px-5 py-4 sm:px-6">
+          <span class="text-[11px] text-slate-400">
+            상단 <strong>📖 의견쓰기 안내</strong> 버튼에서 언제든 다시 보실 수 있습니다.
+          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="btn-try-capture-now"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/><path d="M12 9v6"/><path d="M9 12h6"/></svg>
+              <span>지금 바로 영역 캡처 해보기</span>
+            </button>
+            <button
+              type="button"
+              id="btn-start-capture-guide"
+              class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500"
+            >
+              확인했습니다 · 화면 둘러보기 →
             </button>
           </div>
         </div>
@@ -1313,11 +1715,12 @@
       <div class="lv-modal-pop custom-scroll max-h-[86vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
         <div class="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div>
-            <h2 id="shortcuts-modal-title" class="text-sm font-bold text-white">
-              ⌨ 화면별 키보드 단축키 안내
+            <h2 id="shortcuts-modal-title" class="inline-flex items-center gap-1.5 text-sm font-bold text-white">
+              <svg class="h-4 w-4 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg>
+              <span>화면별 키보드 단축키 안내</span>
             </h2>
             <p class="mt-0.5 text-[11px] text-slate-400">
-              입력창 포커스 중에는 <kbd class="lv-kbd">Esc</kbd> 와 <kbd class="lv-kbd">⌘K</kbd> 외 단일키 단축키가 자동 비활성화됩니다.
+              웹브라우저 충돌 없이 동작하며, 한글(IME) 상태에서도 영문 키 위치 기준으로 작동합니다. 입력창 포커스 중에는 <kbd class="lv-kbd">Esc</kbd>만 동작합니다.
             </p>
           </div>
           <button
@@ -1332,7 +1735,7 @@
       </div>
     </div>
 
-    <script src="./korean-search.js?v=20261211-11"></script>
-    <script src="./app.js?v=20261211-11"></script>
+    <script src="./korean-search.js?v=20261211-35"></script>
+    <script src="./app.js?v=20261211-35"></script>
   </body>
 </html>

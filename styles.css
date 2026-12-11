@@ -2,6 +2,12 @@
 
 :root {
   color-scheme: dark;
+  --lv-wordmark-suffix: #FF6561;
+}
+
+html.lv-light {
+  color-scheme: light;
+  --lv-wordmark-suffix: #A21111;
 }
 
 body {
@@ -9,6 +15,27 @@ body {
     "Noto Sans KR", sans-serif;
   background-color: #020617;
   color: #f1f5f9;
+}
+
+/* WCAG 2.1 Contrast Upgrades (Dark Default) */
+.text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1;
+}
+
+.bg-emerald-600 {
+  background-color: #047857 !important;
+  color: #ffffff !important;
+}
+
+.hover\:bg-emerald-500:hover {
+  background-color: #065f46 !important;
+  color: #ffffff !important;
 }
 
 .tabular-nums {
@@ -254,6 +281,217 @@ body {
   animation: lvShieldPulse 2.2s ease-in-out infinite;
 }
 
+/* On-Entry 3-Stage Region-Capture Animated Tutorial (7.2s synced loop) */
+.lv-cg-step rect {
+  fill: #0f172a;
+  stroke: #334155;
+}
+.lv-cg-step text {
+  fill: #94a3b8;
+}
+.lv-cg-step1 rect {
+  animation: lvCgStep1Rect 7.2s ease-in-out infinite;
+}
+.lv-cg-step1 text {
+  animation: lvCgStep1Text 7.2s ease-in-out infinite;
+}
+.lv-cg-step2 rect {
+  animation: lvCgStep2Rect 7.2s ease-in-out infinite;
+}
+.lv-cg-step2 text {
+  animation: lvCgStep2Text 7.2s ease-in-out infinite;
+}
+.lv-cg-step3 rect {
+  animation: lvCgStep3Rect 7.2s ease-in-out infinite;
+}
+.lv-cg-step3 text {
+  animation: lvCgStep3Text 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgStep1Rect {
+  0%, 24% { fill: #064e3b; stroke: #34d399; }
+  27%, 100% { fill: #0f172a; stroke: #334155; }
+}
+@keyframes lvCgStep1Text {
+  0%, 24% { fill: #ecfdf5; }
+  27%, 100% { fill: #64748b; }
+}
+@keyframes lvCgStep2Rect {
+  0%, 24% { fill: #0f172a; stroke: #334155; }
+  27%, 56% { fill: #0c4a6e; stroke: #38bdf8; }
+  59%, 100% { fill: #0f172a; stroke: #334155; }
+}
+@keyframes lvCgStep2Text {
+  0%, 24% { fill: #64748b; }
+  27%, 56% { fill: #e0f2fe; }
+  59%, 100% { fill: #64748b; }
+}
+@keyframes lvCgStep3Rect {
+  0%, 56% { fill: #0f172a; stroke: #334155; }
+  59%, 94% { fill: #78350f; stroke: #fbbf24; }
+  97%, 100% { fill: #0f172a; stroke: #334155; }
+}
+@keyframes lvCgStep3Text {
+  0%, 56% { fill: #64748b; }
+  59%, 94% { fill: #fef3c7; }
+  97%, 100% { fill: #64748b; }
+}
+
+@keyframes lvCgCtaPress {
+  0%, 14% { transform: scale(1); }
+  17% { transform: scale(0.94); }
+  21%, 100% { transform: scale(1); }
+}
+.lv-cg-cta-btn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lvCgCtaPress 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgClickRipple {
+  0%, 15% { opacity: 0; transform: scale(0.4); }
+  17% { opacity: 0.95; transform: scale(0.75); }
+  24% { opacity: 0; transform: scale(1.75); }
+  25%, 100% { opacity: 0; transform: scale(0.4); }
+}
+.lv-cg-click-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lvCgClickRipple 7.2s ease-out infinite;
+}
+
+@keyframes lvCgDragBox {
+  0%, 31% { opacity: 0; transform: scale(0.05, 0.05); }
+  33% { opacity: 1; transform: scale(0.08, 0.08); }
+  52%, 93% { opacity: 1; transform: scale(1, 1); }
+  97%, 100% { opacity: 0; transform: scale(1, 1); }
+}
+.lv-cg-drag-box {
+  transform-box: fill-box;
+  transform-origin: top left;
+  animation: lvCgDragBox 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgDragLabel {
+  0%, 42% { opacity: 0; }
+  48%, 92% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+.lv-cg-drag-label {
+  animation: lvCgDragLabel 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgPinPop {
+  0%, 51% { opacity: 0; transform: scale(0.3); }
+  55% { opacity: 1; transform: scale(1.18); }
+  59%, 93% { opacity: 1; transform: scale(1); }
+  97%, 100% { opacity: 0; transform: scale(0.7); }
+}
+.lv-cg-pin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lvCgPinPop 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes lvCgArrowIn {
+  0%, 53% { opacity: 0; }
+  59%, 93% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+.lv-cg-arrow {
+  animation: lvCgArrowIn 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgCommentCard {
+  0%, 55% { opacity: 0; transform: translateX(12px); }
+  61%, 93% { opacity: 1; transform: translateX(0); }
+  97%, 100% { opacity: 0; transform: translateX(0); }
+}
+.lv-cg-comment-card {
+  animation: lvCgCommentCard 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes lvCgTypeCurtain {
+  0%, 62% { transform: scaleX(1); }
+  78%, 94% { transform: scaleX(0); }
+  98%, 100% { transform: scaleX(1); }
+}
+.lv-cg-type-curtain {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: lvCgTypeCurtain 7.2s linear infinite;
+}
+
+@keyframes lvCgCaret {
+  0%, 61% { opacity: 0; transform: translateX(0); }
+  62% { opacity: 1; transform: translateX(0); }
+  78% { opacity: 1; transform: translateX(122px); }
+  81%, 100% { opacity: 0; transform: translateX(122px); }
+}
+.lv-cg-caret {
+  animation: lvCgCaret 7.2s linear infinite;
+}
+
+@keyframes lvCgSubmitRipple {
+  0%, 81% { opacity: 0; transform: scale(0.4); }
+  83% { opacity: 0.95; transform: scale(0.8); }
+  90% { opacity: 0; transform: scale(1.75); }
+  91%, 100% { opacity: 0; transform: scale(0.4); }
+}
+.lv-cg-submit-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lvCgSubmitRipple 7.2s ease-out infinite;
+}
+
+@keyframes lvCgBtnIdle {
+  0%, 83% { opacity: 1; }
+  85%, 99% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.lv-cg-btn-idle {
+  animation: lvCgBtnIdle 7.2s step-end infinite;
+}
+
+@keyframes lvCgBtnDone {
+  0%, 83% { opacity: 0; transform: scale(0.92); }
+  85%, 94% { opacity: 1; transform: scale(1); }
+  97%, 100% { opacity: 0; transform: scale(0.95); }
+}
+.lv-cg-btn-done {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lvCgBtnDone 7.2s ease-out infinite;
+}
+
+@keyframes lvCgCursorMove {
+  0% { opacity: 0; transform: translate(262px, 128px); }
+  6% { opacity: 1; transform: translate(262px, 128px); }
+  14%, 20% { opacity: 1; transform: translate(325px, 44px); }
+  30%, 33% { opacity: 1; transform: translate(96px, 82px); }
+  52%, 56% { opacity: 1; transform: translate(290px, 140px); }
+  77%, 87% { opacity: 1; transform: translate(548px, 146px); }
+  93%, 100% { opacity: 0; transform: translate(548px, 146px); }
+}
+.lv-cg-cursor {
+  animation: lvCgCursorMove 7.2s ease-in-out infinite;
+}
+
+@keyframes lvCgCursorPress {
+  0%, 14% { transform: scale(1); }
+  16%, 18% { transform: scale(0.84); }
+  20% { transform: scale(1); }
+  31%, 52% { transform: scale(0.86); }
+  55% { transform: scale(1); }
+  81%, 84% { transform: scale(0.84); }
+  87%, 100% { transform: scale(1); }
+}
+.lv-cg-cursor-press {
+  transform-box: fill-box;
+  transform-origin: top left;
+  animation: lvCgCursorPress 7.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lv-modal-pop,
   .lv-dash-flow,
@@ -261,18 +499,50 @@ body {
   .lv-alert-pulse,
   .lv-packet-plain-to-gate,
   .lv-packet-cipher-flow,
-  .lv-shield-pulse {
+  .lv-shield-pulse,
+  .lv-cg-step rect,
+  .lv-cg-step text,
+  .lv-cg-cta-btn,
+  .lv-cg-click-ripple,
+  .lv-cg-drag-box,
+  .lv-cg-drag-label,
+  .lv-cg-pin,
+  .lv-cg-arrow,
+  .lv-cg-comment-card,
+  .lv-cg-type-curtain,
+  .lv-cg-caret,
+  .lv-cg-submit-ripple,
+  .lv-cg-btn-idle,
+  .lv-cg-btn-done,
+  .lv-cg-cursor,
+  .lv-cg-cursor-press {
     animation: none !important;
+  }
+  .lv-cg-click-ripple,
+  .lv-cg-submit-ripple,
+  .lv-cg-type-curtain,
+  .lv-cg-caret,
+  .lv-cg-btn-idle,
+  .lv-cg-cursor {
+    display: none !important;
+  }
+  .lv-cg-step3 rect {
+    fill: #78350f;
+    stroke: #fbbf24;
+  }
+  .lv-cg-step3 text {
+    fill: #fef3c7;
   }
 }
 
-/* Search Match Highlight */
+/* Search Match Highlight (zero horizontal shift) */
 mark.lv-search-mark {
   background: rgba(251, 191, 36, 0.28);
   color: #fde68a;
-  border-radius: 3px;
-  padding: 0 2px;
-  font-weight: 600;
+  border-radius: 2px;
+  padding: 0;
+  font-weight: inherit;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
 }
 
 /* Drag-and-Drop Column Reorder Visual States */
@@ -300,4 +570,1001 @@ th.col-th-drop-target {
   font-weight: 600;
   line-height: 1.35;
   color: #cbd5e1;
+}
+
+/* Keep keycaps crisp inside solid CTA buttons */
+.bg-emerald-600 .lv-kbd,
+.bg-indigo-600 .lv-kbd,
+.bg-rose-600 .lv-kbd {
+  background: rgba(2, 6, 23, 0.36);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+/* Compact Vivid Attention Bell Badge (Dark Default) */
+.lv-attn-badge {
+  height: 15px;
+  background-color: #f59e0b;
+  border: 1px solid #fbbf24;
+  color: #020617;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.45);
+}
+
+/* Resizable Table Columns */
+table.lv-resizable-table {
+  table-layout: fixed;
+}
+
+table.lv-resizable-table th {
+  position: relative;
+}
+
+.lv-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 20;
+  touch-action: none;
+}
+
+.lv-col-resizer::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  right: 3px;
+  width: 2px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+th:hover .lv-col-resizer::after {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.lv-col-resizer:hover::after,
+.lv-col-resizer.is-resizing::after {
+  background: #10b981 !important;
+  top: 8%;
+  bottom: 8%;
+  width: 2.5px;
+}
+
+body.lv-col-resizing,
+body.lv-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* Dashboard Resizable Split Pane */
+.lv-dash-split {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.lv-dash-splitter {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .lv-dash-split {
+    flex-direction: row;
+    gap: 0;
+  }
+
+  .lv-dash-split-left {
+    width: calc(var(--dash-left-pct, 50%) - 6px);
+    flex: 0 0 auto;
+  }
+
+  .lv-dash-split-right {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .lv-dash-splitter {
+    display: flex;
+    width: 12px;
+    flex: 0 0 12px;
+    cursor: col-resize;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    touch-action: none;
+  }
+}
+
+.lv-dash-splitter-bar {
+  width: 3px;
+  height: 48px;
+  border-radius: 999px;
+  background: #475569;
+  transition: background-color 140ms ease, height 140ms ease, width 140ms ease;
+}
+
+.lv-dash-splitter:hover .lv-dash-splitter-bar,
+.lv-dash-splitter.is-dragging .lv-dash-splitter-bar {
+  width: 4px;
+  height: 84px;
+  background: #10b981;
+}
+
+html.lv-light .lv-dash-splitter-bar {
+  background: #94a3b8;
+}
+
+html.lv-light .lv-dash-splitter:hover .lv-dash-splitter-bar,
+html.lv-light .lv-dash-splitter.is-dragging .lv-dash-splitter-bar {
+  background: #059669;
+}
+
+/* Search Modal Keyboard Active Row */
+.search-hit-btn.is-active {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  box-shadow: inset 3px 0 0 #10b981, inset 0 0 0 1px rgba(16, 185, 129, 0.48);
+}
+
+/* ============================================================
+   Theme Switcher & Navigation Active State
+   ============================================================ */
+#theme-switcher .lv-theme-btn.is-active {
+  background-color: #1e293b;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+html.lv-light #theme-switcher {
+  border-color: #cbd5e1 !important;
+  background-color: #eef2f6 !important;
+}
+
+html.lv-light #theme-switcher .lv-theme-btn {
+  color: #475569 !important;
+}
+
+html.lv-light #theme-switcher .lv-theme-btn:hover {
+  color: #0f172a !important;
+}
+
+html.lv-light #theme-switcher .lv-theme-btn.is-active {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* ============================================================
+   Light Mode Theme Palette (html.lv-light) — Vivid & Crisp Contrast
+   ============================================================ */
+html.lv-light body {
+  background-color: #e5ebf3 !important;
+  color: #0f172a !important;
+}
+
+/* Canvas, Cards & Elevated Surfaces */
+html.lv-light .bg-slate-950,
+html.lv-light .bg-slate-950\/90,
+html.lv-light .bg-slate-950\/85,
+html.lv-light .bg-slate-950\/80,
+html.lv-light .bg-slate-950\/75,
+html.lv-light .bg-slate-950\/70,
+html.lv-light .bg-slate-950\/60,
+html.lv-light .bg-slate-950\/50,
+html.lv-light .bg-slate-950\/40 {
+  background-color: #f1f5f9 !important;
+}
+
+/* Keep modal overlay backdrops semi-transparent dark */
+html.lv-light #capture-guide-modal,
+html.lv-light #security-intro-modal,
+html.lv-light #search-modal,
+html.lv-light #shortcuts-modal,
+html.lv-light #matter-detail-modal,
+html.lv-light #feedback-modal,
+html.lv-light #capture-lightbox {
+  background-color: rgba(15, 23, 42, 0.56) !important;
+}
+
+/* Floating Entity Windows & Bottom Window Dock */
+body.lv-window-dragging,
+body.lv-window-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.lv-floating-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  background-color: rgb(15 23 42);
+  border: 1px solid rgb(51 65 85);
+  border-radius: 1rem;
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+  pointer-events: auto;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.lv-floating-window.is-active {
+  border-color: rgb(16 185 129);
+  box-shadow: 0 28px 72px rgba(2, 6, 23, 0.78), 0 0 0 2px rgba(16, 185, 129, 0.35);
+}
+
+.lv-floating-window.is-hidden {
+  display: none !important;
+}
+
+.lv-win-titlebar {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.lv-win-titlebar:active {
+  cursor: grabbing;
+}
+
+.lv-win-resize-handle {
+  position: absolute;
+  z-index: 25;
+  touch-action: none;
+}
+
+.lv-win-resize-n { top: 0; left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
+.lv-win-resize-s { bottom: 0; left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
+.lv-win-resize-e { top: 14px; bottom: 14px; right: 0; width: 6px; cursor: ew-resize; }
+.lv-win-resize-w { top: 14px; bottom: 14px; left: 0; width: 6px; cursor: ew-resize; }
+.lv-win-resize-nw { top: 0; left: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 26; }
+.lv-win-resize-ne { top: 0; right: 0; width: 14px; height: 14px; cursor: nesw-resize; z-index: 26; }
+.lv-win-resize-se { bottom: 0; right: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 26; }
+.lv-win-resize-sw { bottom: 0; left: 0; width: 14px; height: 14px; cursor: nesw-resize; z-index: 26; }
+
+#lv-window-dock {
+  background-color: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgb(51 65 85);
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(10px);
+}
+
+html.lv-light .lv-floating-window {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.20), 0 0 0 1px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.lv-light .lv-floating-window.is-active {
+  border-color: #059669 !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.26), 0 0 0 2px rgba(16, 185, 129, 0.35) !important;
+}
+
+html.lv-light #lv-window-dock {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Preserve dark SVG diagrams inside Security Comparison Modal */
+html.lv-light .lv-keep-dark-diagram {
+  background-color: #0b1220 !important;
+}
+
+html.lv-light .bg-slate-900,
+html.lv-light .bg-slate-900\/95,
+html.lv-light .bg-slate-900\/90,
+html.lv-light .bg-slate-900\/80,
+html.lv-light .bg-slate-900\/75,
+html.lv-light .bg-slate-900\/70,
+html.lv-light .bg-slate-900\/60,
+html.lv-light .bg-slate-900\/55,
+html.lv-light .bg-slate-900\/50,
+html.lv-light .bg-slate-900\/40 {
+  background-color: #ffffff !important;
+}
+
+html.lv-light header {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+html.lv-light .bg-slate-800,
+html.lv-light .bg-slate-800\/90,
+html.lv-light .bg-slate-800\/80,
+html.lv-light .bg-slate-800\/70,
+html.lv-light .bg-slate-800\/50,
+html.lv-light .bg-slate-800\/35 {
+  background-color: #dbe3ee !important;
+}
+
+html.lv-light .bg-slate-700 {
+  background-color: #cbd5e1 !important;
+}
+
+html.lv-light .nav-tab.nav-tab-active {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+html.lv-light .from-amber-950\/80 {
+  --tw-gradient-from: #fde68a !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html.lv-light .via-slate-900 {
+  --tw-gradient-stops: var(--tw-gradient-from), #f1f5f9, var(--tw-gradient-to) !important;
+}
+html.lv-light .to-emerald-950\/70 {
+  --tw-gradient-to: #a7f3d0 !important;
+}
+
+/* Borders & Dividers */
+html.lv-light .border-slate-800,
+html.lv-light .border-slate-800\/90,
+html.lv-light .border-slate-800\/80 {
+  border-color: #cbd5e1 !important;
+}
+
+html.lv-light .border-slate-700,
+html.lv-light .border-slate-700\/80 {
+  border-color: #94a3b8 !important;
+}
+
+html.lv-light .border-slate-600,
+html.lv-light .border-slate-500 {
+  border-color: #64748b !important;
+}
+
+html.lv-light .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]),
+html.lv-light .divide-slate-800\/75 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #cbd5e1 !important;
+}
+
+/* Text Hierarchy */
+html.lv-light .text-white {
+  color: #0f172a !important;
+}
+
+html.lv-light .text-slate-100 {
+  color: #111827 !important;
+}
+
+html.lv-light .text-slate-200 {
+  color: #1f2937 !important;
+}
+
+html.lv-light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.lv-light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.lv-light .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.lv-light input::placeholder,
+html.lv-light textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+/* Keep crisp white ink on solid CTA buttons, active tabs, switches, and pin badges */
+html.lv-light .bg-emerald-600,
+html.lv-light .bg-emerald-600 .text-white,
+html.lv-light .bg-emerald-500,
+html.lv-light .bg-emerald-700\/80,
+html.lv-light .bg-indigo-600,
+html.lv-light .bg-indigo-700,
+html.lv-light .bg-indigo-600 .text-white,
+html.lv-light .bg-rose-600,
+html.lv-light .bg-rose-500,
+html.lv-light .screen-pin-badge,
+html.lv-light .screen-pin-badge.text-white {
+  color: #ffffff !important;
+}
+
+html.lv-light .lv-edit-switch .bg-white {
+  background-color: #ffffff !important;
+}
+
+html.lv-light .lv-edit-switch .bg-slate-600 {
+  background-color: #94a3b8 !important;
+}
+
+html.lv-light .lv-attn-badge {
+  background-color: #b45309 !important;
+  border-color: #92400e !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(146, 64, 14, 0.25);
+}
+
+html.lv-light .bg-emerald-600 .lv-kbd,
+html.lv-light .bg-indigo-600 .lv-kbd,
+html.lv-light .bg-rose-600 .lv-kbd {
+  background-color: rgba(15, 23, 42, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  color: #ffffff !important;
+}
+
+html.lv-light .text-emerald-500 {
+  color: #065f46 !important;
+}
+
+html.lv-light .bg-indigo-500\/15,
+html.lv-light .bg-indigo-500\/20,
+html.lv-light .bg-indigo-500\/25 {
+  background-color: #c7d2fe !important;
+}
+
+html.lv-light .hover\:bg-indigo-500\/25:hover {
+  background-color: #a5b4fc !important;
+}
+
+html.lv-light .text-indigo-200,
+html.lv-light .text-indigo-300 {
+  color: #312e81 !important;
+}
+
+html.lv-light .border-indigo-500\/40,
+html.lv-light .border-indigo-300\/60 {
+  border-color: #4f46e5 !important;
+}
+
+html.lv-light #feedback-count-badge {
+  background-color: rgba(15, 23, 42, 0.32) !important;
+  color: #ffffff !important;
+}
+
+/* Semantic Status Tints (Vivid & Crisp Light Surfaces) */
+html.lv-light .bg-emerald-950\/50,
+html.lv-light .bg-emerald-950\/40,
+html.lv-light .bg-emerald-950\/35,
+html.lv-light .bg-emerald-950\/15,
+html.lv-light .bg-emerald-500\/10,
+html.lv-light .bg-emerald-500\/15 {
+  background-color: #d1fae5 !important;
+}
+
+html.lv-light .bg-emerald-500\/20,
+html.lv-light .bg-emerald-500\/25,
+html.lv-light .bg-emerald-500\/30 {
+  background-color: #a7f3d0 !important;
+}
+
+html.lv-light .text-emerald-200,
+html.lv-light .text-emerald-300,
+html.lv-light .text-emerald-400 {
+  color: #065f46 !important;
+}
+
+html.lv-light .border-emerald-500\/25,
+html.lv-light .border-emerald-500\/30,
+html.lv-light .border-emerald-500\/35,
+html.lv-light .border-emerald-500\/40,
+html.lv-light .border-emerald-500\/45,
+html.lv-light .border-emerald-500\/50,
+html.lv-light .border-emerald-400\/40 {
+  border-color: #059669 !important;
+}
+
+html.lv-light .bg-amber-500\/5,
+html.lv-light .bg-amber-500\/10 {
+  background-color: #fef3c7 !important;
+}
+
+html.lv-light .bg-amber-500\/15,
+html.lv-light .bg-amber-500\/20,
+html.lv-light .bg-amber-500\/25 {
+  background-color: #fde68a !important;
+}
+
+html.lv-light .text-amber-100\/80,
+html.lv-light .text-amber-200,
+html.lv-light .text-amber-200\/70,
+html.lv-light .text-amber-300,
+html.lv-light .text-amber-300\/80 {
+  color: #78350f !important;
+}
+
+html.lv-light .border-amber-400\/40,
+html.lv-light .border-amber-500\/25,
+html.lv-light .border-amber-500\/30,
+html.lv-light .border-amber-500\/35,
+html.lv-light .border-amber-500\/40 {
+  border-color: #d97706 !important;
+}
+
+html.lv-light .bg-rose-950\/40,
+html.lv-light .bg-rose-950\/20,
+html.lv-light .bg-rose-950\/15,
+html.lv-light .bg-rose-500\/10 {
+  background-color: #ffe4e6 !important;
+}
+
+html.lv-light .bg-rose-500\/15,
+html.lv-light .bg-rose-500\/20,
+html.lv-light .bg-rose-500\/25 {
+  background-color: #fecdd3 !important;
+}
+
+html.lv-light .text-rose-200,
+html.lv-light .text-rose-200\/75,
+html.lv-light .text-rose-300,
+html.lv-light .text-rose-400 {
+  color: #9f1239 !important;
+}
+
+html.lv-light .border-rose-500\/20,
+html.lv-light .border-rose-500\/25,
+html.lv-light .border-rose-500\/30,
+html.lv-light .border-rose-500\/35,
+html.lv-light .border-rose-500\/40,
+html.lv-light .border-rose-500\/50 {
+  border-color: #e11d48 !important;
+}
+
+html.lv-light .bg-sky-500\/10,
+html.lv-light .bg-sky-500\/15,
+html.lv-light .bg-sky-500\/20 {
+  background-color: #bae6fd !important;
+}
+
+html.lv-light .text-sky-200,
+html.lv-light .text-sky-300,
+html.lv-light .text-sky-400 {
+  color: #075985 !important;
+}
+
+html.lv-light .border-sky-500\/25,
+html.lv-light .border-sky-500\/30,
+html.lv-light .border-sky-500\/35,
+html.lv-light .border-sky-500\/40 {
+  border-color: #0284c7 !important;
+}
+
+html.lv-light .bg-purple-500\/15 {
+  background-color: #ddd6fe !important;
+}
+
+html.lv-light .text-purple-300 {
+  color: #4c1d95 !important;
+}
+
+html.lv-light .search-hit-btn.is-active {
+  background-color: #d1fae5 !important;
+  box-shadow: inset 3px 0 0 #047857, inset 0 0 0 1px #059669;
+}
+
+/* Hover States */
+html.lv-light .hover\:bg-slate-800:hover,
+html.lv-light .hover\:bg-slate-800\/50:hover,
+html.lv-light .hover\:bg-slate-800\/35:hover,
+html.lv-light .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1 !important;
+}
+
+html.lv-light .hover\:bg-slate-900\/70:hover,
+html.lv-light .hover\:bg-slate-900\/60:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.lv-light .hover\:text-white:hover,
+html.lv-light .hover\:text-slate-200:hover {
+  color: #0f172a !important;
+}
+
+html.lv-light .hover\:text-emerald-300:hover {
+  color: #047857 !important;
+}
+
+/* Controls, Scrollbars, Search Highlights & Keys */
+html.lv-light select option {
+  background-color: #ffffff;
+  color: #111827;
+}
+
+html.lv-light .lv-kbd {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+html.lv-light mark.lv-search-mark {
+  background: rgba(251, 191, 36, 0.42);
+  color: inherit;
+  padding: 0;
+  font-weight: inherit;
+  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.35);
+}
+
+html.lv-light .custom-scroll::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.6);
+}
+
+html.lv-light .custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.8);
+}
+
+/* ============================================================
+   Custom UI Dropdown Widget Component (replaces OS <select> popup)
+   ============================================================ */
+.lv-native-select-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+.lv-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.lv-select-wrap.is-full {
+  display: flex;
+  width: 100%;
+}
+
+.lv-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid #475569;
+  background-color: #020617;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: #e2e8f0;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lv-select-trigger:hover {
+  border-color: #64748b;
+  background-color: #0f172a;
+}
+
+.lv-select-trigger:focus-visible,
+.lv-select-trigger[aria-expanded="true"] {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+}
+
+.lv-select-trigger.is-full {
+  width: 100%;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+}
+
+.lv-select-trigger.is-compact {
+  height: 2rem;
+  border-radius: 0.5rem;
+  padding: 0 0.55rem;
+  font-size: 0.75rem;
+}
+
+.lv-select-trigger.is-header-role {
+  height: auto;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.15rem 0.35rem;
+  font-size: 11px;
+  font-weight: 500;
+  color: #6ee7b7;
+  box-shadow: none;
+}
+
+.lv-select-trigger.is-header-role:hover,
+.lv-select-trigger.is-header-role[aria-expanded="true"] {
+  border: 0;
+  background: rgba(16, 185, 129, 0.12);
+  box-shadow: none;
+}
+
+.lv-select-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: #94a3b8;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.lv-select-trigger[aria-expanded="true"] .lv-select-chevron {
+  transform: rotate(180deg);
+  color: #34d399;
+}
+
+#lv-dropdown-menu {
+  position: fixed;
+  z-index: 150;
+  min-width: 136px;
+  max-height: 280px;
+  overflow-y: auto;
+  border-radius: 0.75rem;
+  border: 1px solid #334155;
+  background-color: #0f172a;
+  padding: 0.25rem;
+  box-shadow: 0 18px 42px rgba(2, 6, 23, 0.6);
+}
+
+.lv-dropdown-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  border-radius: 0.5rem;
+  padding: 0.42rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.lv-dropdown-option:hover,
+.lv-dropdown-option.is-active {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+.lv-dropdown-option.is-selected {
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.lv-dropdown-check {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: #34d399;
+}
+
+/* Light Mode Overrides for Custom Dropdown Widget */
+html.lv-light .lv-select-trigger {
+  border-color: #94a3b8;
+  background-color: #ffffff;
+  color: #1f2937;
+}
+
+html.lv-light .lv-select-trigger:hover {
+  border-color: #94a3b8;
+  background-color: #f8fafc;
+}
+
+html.lv-light .lv-select-trigger:focus-visible,
+html.lv-light .lv-select-trigger[aria-expanded="true"] {
+  border-color: #059669;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.18);
+}
+
+html.lv-light .lv-select-trigger.is-header-role {
+  border: 0;
+  background: transparent;
+  color: #047857;
+  box-shadow: none;
+}
+
+html.lv-light .lv-select-trigger.is-header-role:hover,
+html.lv-light .lv-select-trigger.is-header-role[aria-expanded="true"] {
+  background: rgba(5, 150, 105, 0.1);
+}
+
+html.lv-light .lv-select-chevron {
+  color: #64748b;
+}
+
+html.lv-light .lv-select-trigger[aria-expanded="true"] .lv-select-chevron {
+  color: #059669;
+}
+
+html.lv-light #lv-dropdown-menu {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+}
+
+html.lv-light .lv-dropdown-option {
+  color: #1f2937;
+}
+
+html.lv-light .lv-dropdown-option:hover,
+html.lv-light .lv-dropdown-option.is-active {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+html.lv-light .lv-dropdown-option.is-selected {
+  background-color: #ecfdf5;
+  color: #047857;
+}
+
+html.lv-light .lv-dropdown-check {
+  color: #059669;
+}
+
+/* ============================================================
+   Hover & Interactive Polish (Dark + Light Mode Safe)
+   Must remain at the END of styles.css to override base !important rules
+   ============================================================ */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href] {
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+}
+
+button:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+/* Solid CTA Hover */
+.bg-emerald-600:not(:disabled):hover {
+  background-color: #059669 !important;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32);
+}
+
+.bg-indigo-600:not(:disabled):hover {
+  background-color: #4338ca !important;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+}
+
+.bg-rose-600:not(:disabled):hover {
+  background-color: #e11d48 !important;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.32);
+}
+
+html.lv-light .bg-emerald-600:not(:disabled):hover {
+  background-color: #065f46 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.28) !important;
+}
+
+html.lv-light .bg-indigo-600:not(:disabled):hover {
+  background-color: #3730a3 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(55, 48, 163, 0.26) !important;
+}
+
+html.lv-light .bg-rose-600:not(:disabled):hover {
+  background-color: #be123c !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(190, 18, 60, 0.24) !important;
+}
+
+/* Outline & Secondary Buttons */
+button.border-slate-700:not(:disabled):hover,
+button.border-slate-800:not(:disabled):hover {
+  border-color: #64748b !important;
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  color: #ffffff !important;
+}
+
+html.lv-light button.border-slate-700:not(:disabled):hover,
+html.lv-light button.border-slate-800:not(:disabled):hover {
+  border-color: #94a3b8 !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Nav Tabs & Theme Switcher */
+.nav-tab:not(.nav-tab-active):hover {
+  background-color: rgba(30, 41, 59, 0.75) !important;
+  color: #f8fafc !important;
+}
+
+html.lv-light .nav-tab:not(.nav-tab-active):hover {
+  background-color: #eef2f6 !important;
+  color: #0f172a !important;
+}
+
+#theme-switcher .lv-theme-btn:not(.is-active):hover {
+  background-color: rgba(30, 41, 59, 0.7);
+  color: #f8fafc;
+}
+
+html.lv-light #theme-switcher .lv-theme-btn:not(.is-active):hover {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  color: #0f172a !important;
+}
+
+/* Table Rows (Matters & Clients) */
+tr[data-matter-row],
+tr[data-client-row] {
+  transition: background-color 130ms ease, box-shadow 130ms ease;
+}
+
+tr[data-matter-row]:hover,
+tr[data-client-row]:hover {
+  background-color: rgba(30, 41, 59, 0.78) !important;
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+html.lv-light tr[data-matter-row]:hover,
+html.lv-light tr[data-client-row]:hover {
+  background-color: #e2e8f0 !important;
+  box-shadow: inset 3px 0 0 #047857;
+}
+
+/* Clickable List Cards & Items (Dashboard, Detail Widgets, Dock Pills) */
+.lv-interactive-item {
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.lv-interactive-item:hover {
+  background-color: rgba(15, 23, 42, 0.95) !important;
+  border-color: rgba(16, 185, 129, 0.55) !important;
+  box-shadow: 0 2px 10px rgba(2, 6, 23, 0.45);
+}
+
+html.lv-light .lv-interactive-item:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #059669 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Per-Item E-Litigation Sync Chips */
+.lv-sync-chip {
+  background-color: rgba(79, 70, 229, 0.30);
+  border-color: rgba(129, 140, 248, 0.65);
+  color: #e0e7ff;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+}
+
+.lv-sync-chip:hover {
+  background-color: rgba(99, 102, 241, 0.45) !important;
+  border-color: rgba(165, 180, 252, 0.9) !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 6px rgba(79, 70, 229, 0.35);
+}
+
+html.lv-light .lv-sync-chip:hover {
+  background-color: #a5b4fc !important;
+  border-color: #4338ca !important;
+  color: #1e1b4b !important;
+  box-shadow: 0 1px 6px rgba(79, 70, 229, 0.2) !important;
+}
+
+/* Bottom Window Dock Pills */
+#lv-window-dock button:hover {
+  border-color: #10b981 !important;
+  background-color: rgba(30, 41, 59, 0.92) !important;
+}
+
+html.lv-light #lv-window-dock button:hover {
+  border-color: #059669 !important;
+  background-color: #ecfdf5 !important;
+  color: #065f46 !important;
+}
+
+/* Custom Dropdown Trigger & Options Light Hover Safety */
+html.lv-light .lv-select-trigger:not(.is-header-role):hover {
+  border-color: #64748b !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.lv-light .lv-dropdown-option:hover,
+html.lv-light .lv-dropdown-option.is-active {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
 }
