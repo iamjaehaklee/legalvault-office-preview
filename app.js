@@ -16,7 +16,43 @@ const LV_ICONS = {
   zap: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
   bellRing: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/></svg>`,
   check: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
+  externalLink: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`,
+  copy: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+  fileSpreadsheet: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>`,
+  puzzle: `<svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>`,
+  chevronTiny: `<svg class="h-3 w-3 shrink-0 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
 };
+
+function parseCaseNoParts(rawCaseNo) {
+  const compact = String(rawCaseNo || "").trim().replace(/\s+/g, "");
+  const m = compact.match(/(\d{2,4})([가-힣]{1,4})(\d{1,7})$/);
+  if (!m) return { caseNo: compact, caseYear: "", caseCode: "", caseSerial: "" };
+  const year = m[1].length === 2 ? `20${m[1]}` : m[1];
+  return {
+    caseNo: `${year}${m[2]}${m[3]}`,
+    caseYear: year,
+    caseCode: m[2],
+    caseSerial: m[3],
+  };
+}
+
+function extractPrimaryCourtName(rawCourt) {
+  const first = String(rawCourt || "")
+    .split(/[,;/\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)[0];
+  return first || "";
+}
+
+function isCourtHelperInstalled() {
+  return Boolean(document.documentElement?.dataset?.lvCourtHelperVersion);
+}
+
+function renderCaseNoTriggerHtml(matterId, rawCaseNo, displayHtml, extraClass = "text-xs") {
+  const safeId = escapeHtml(String(matterId || ""));
+  const safeNo = escapeHtml(String(rawCaseNo || ""));
+  return `<span role="button" tabindex="0" onclick="openCaseNoContextMenu(event, '${safeId}', '${safeNo}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCaseNoContextMenu(event,'${safeId}','${safeNo}');}" title="클릭하여 전자소송·대법원 나의사건검색 메뉴 열기" class="lv-caseno-trigger ${extraClass}"><span>${displayHtml}</span>${LV_ICONS.chevronTiny}</span>`;
+}
 
 function renderAckNewButtonHtml(kind, matterId, itemId, opts = {}) {
   const key = `${kind}:${itemId}`;
@@ -617,7 +653,7 @@ function renderCourtActivityFeedWidgetHtml(query = "") {
                         ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
                         : "border-sky-500/40 bg-sky-500/15 text-sky-200"
                     }">${escapeHtml(item.badge)}</span>
-                    <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(item.caseNo, query)}</span>
+                    ${renderCaseNoTriggerHtml(item.matterId, item.caseNo, highlightMatchHtml(item.caseNo, query), "text-xs")}
                     <span class="truncate text-xs text-white">${highlightMatchHtml(item.title, query)}</span>
                     ${renderCourtSyncItemChipHtml(item.matterId, item.lastSyncedAt, item.title)}
                   </div>
@@ -1354,6 +1390,17 @@ const state = {
   searchHits: [],
   searchActiveIdx: -1,
   ackAnimating: {},
+  excelExport: {
+    open: false,
+    kind: "matters", // matters | clients
+    selectedLawyers: [],
+    lawyerMode: "all", // all | handling | retaining
+    selectedCols: [],
+    colValueFilters: {},
+    colTextFilters: {},
+    activeFilterCol: "category",
+    includeDecryptedPii: false,
+  },
   courtSync: {
     provider: "mock", // mock | codef | hyphen
     lastSyncAt: "2026-12-11T08:30:00+09:00",
@@ -2537,7 +2584,7 @@ function renderDashboardBodyHtml() {
                               <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${cd.cls}">${cd.label}</span>
                                 ${d.isPeremptory ? '<span class="rounded border border-rose-500/40 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">불변기간</span>' : ""}
-                                <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(d.caseNo, dq)}</span>
+                                ${renderCaseNoTriggerHtml(d.matterId, d.caseNo, highlightMatchHtml(d.caseNo, dq), "text-xs")}
                                 <span class="truncate text-xs font-semibold text-white">${highlightMatchHtml(d.docName, dq)}</span>
                                 ${renderCourtSyncItemChipHtml(d.matterId, d.lastSyncedAt || d.matterLastSyncedAt || d.sentAt, `송달 ${d.docName}`)}
                               </div>
@@ -2588,7 +2635,7 @@ function renderDashboardBodyHtml() {
                                   <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-1.5">
                                       <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badgeCls}">${catLabel}</span>
-                                      <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(ev.caseNo, dq)}</span>
+                                      ${renderCaseNoTriggerHtml(ev.matterId, ev.caseNo, highlightMatchHtml(ev.caseNo, dq), "text-xs")}
                                       <span class="truncate text-xs font-medium text-white">${highlightMatchHtml(ev.content, dq)}</span>
                                       ${renderCourtSyncItemChipHtml(ev.matterId, ev.lastSyncedAt, ev.content)}
                                     </div>
@@ -2674,7 +2721,7 @@ function renderDashboardBodyHtml() {
                               }
                               <span class="text-xs font-semibold tabular-nums text-white">${escapeHtml(formatHearingTitleDate(h.scheduledAt))}</span>
                               <span class="text-xs font-semibold text-slate-400">·</span>
-                              <span class="font-mono text-xs font-semibold text-emerald-300">${highlightMatchHtml(h.caseNo, dq)}</span>
+                              ${renderCaseNoTriggerHtml(h.matterId, h.caseNo, highlightMatchHtml(h.caseNo, dq), "text-xs")}
                               <span class="truncate text-xs font-semibold text-white">${highlightMatchHtml(h.hearingType, dq)}</span>
                             </div>
                             <div class="flex items-center gap-1.5">
@@ -2978,7 +3025,7 @@ function renderMatterCellHtml(m, colKey, edit) {
         edit
           ? renderExcelPairHtml(m.id, "caseNo", m.caseNo, m.title, "사건번호", "사건명", "사건번호 / 사건명", true)
           : `<div class="w-full min-w-0 truncate">
-              <span class="font-mono font-semibold tabular-nums text-emerald-300">${highlightMatchHtml(m.caseNo, q)}</span>
+              ${renderCaseNoTriggerHtml(m.id, m.caseNo, highlightMatchHtml(m.caseNo, q), "text-xs")}
               ${unacked > 0 ? `<span class="lv-attn-badge ml-1 inline-flex items-center gap-0.5 rounded-full px-1 text-[9px] font-bold leading-none tabular-nums align-middle" title="확인 필요한 신규·변경 기일 ${unacked}건">${bellSvg}${unacked}</span>` : ""}
               <p class="truncate text-slate-200">${highlightMatchHtml(m.title, q)}</p>
             </div>`
@@ -3446,6 +3493,16 @@ function renderMatters() {
             >
               ↔ 열 폭 초기화
             </button>
+            <button
+              type="button"
+              id="btn-export-matters-xlsx"
+              onclick="openExcelExportModal('matters')"
+              title="변호사·열 선택·열별 필터 조건으로 엑셀(.xlsx) 내보내기"
+              class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-600/15 px-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-600/30"
+            >
+              ${LV_ICONS.fileSpreadsheet}
+              <span>엑셀 추출</span>
+            </button>
             ${
               state.colPickerOpen
                 ? `<div class="absolute top-9 right-0 z-30 w-72 rounded-xl border border-slate-700 bg-slate-900 p-3.5 shadow-2xl">
@@ -3722,7 +3779,7 @@ function renderClientCellHtml(c, colKey, edit, isRevealed) {
                 title="${escapeHtml(lm.title)}"
                 class="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-200 hover:border-emerald-500/60"
               >
-                <span class="font-mono text-emerald-300">${highlightMatchHtml(lm.caseNo, q)}</span>
+                ${renderCaseNoTriggerHtml(lm.id, lm.caseNo, highlightMatchHtml(lm.caseNo, q), "text-[11px]")}
                 <span class="max-w-[110px] truncate text-slate-400">${highlightMatchHtml(lm.title, q)}</span>
               </button>`
               )
@@ -3970,6 +4027,16 @@ function renderClients() {
             class="${isCustomColWidths("clients") ? "" : "hidden "}h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-[11px] text-slate-300 hover:text-white"
           >
             ↔ 열 폭 초기화
+          </button>
+          <button
+            type="button"
+            id="btn-export-clients-xlsx"
+            onclick="openExcelExportModal('clients')"
+            title="변호사·열 선택·열별 필터 조건으로 고객 목록 엑셀(.xlsx) 내보내기"
+            class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-600/15 px-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-600/30"
+          >
+            ${LV_ICONS.fileSpreadsheet}
+            <span>엑셀 추출</span>
           </button>
         </div>
 
@@ -6324,7 +6391,7 @@ function getLayerCardHtml(entry, idx, total) {
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               ${stackBadgeHtml}
-              <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(m.caseNo)}</span>
+              ${renderCaseNoTriggerHtml(m.id, m.caseNo, escapeHtml(m.caseNo), "text-xs font-bold")}
               ${
                 m.isElectronic
                   ? '<span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">전자소송</span>'
@@ -8994,6 +9061,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (e.key === "Escape") {
       if (inInput && isImeComposingEvent(e)) return;
+      const caseMenuEl = document.getElementById("lv-caseno-menu");
+      if (caseMenuEl && !caseMenuEl.classList.contains("hidden")) {
+        e.preventDefault();
+        window.closeCaseNoContextMenu();
+        return;
+      }
+      const courtHelperEl = document.getElementById("lv-court-helper-modal");
+      if (courtHelperEl && !courtHelperEl.classList.contains("hidden")) {
+        e.preventDefault();
+        window.closeCourtHelperModal();
+        return;
+      }
+      if (state.excelExport?.open) {
+        e.preventDefault();
+        window.closeExcelExportModal();
+        return;
+      }
       if (activeCustomDropdown) {
         e.preventDefault();
         closeCustomDropdown(true);
@@ -9793,3 +9877,759 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+/* ============================================================================
+ * Case-Number Context Menu & Chrome Court Helper Bridge
+ * ============================================================================ */
+let activeCaseNoMenuContext = null;
+
+function resolveMatterForCaseMenu(matterId, fallbackCaseNo) {
+  const byId = matterId ? state.matters.find((m) => m.id === matterId) : null;
+  if (byId) return byId;
+  const clean = String(fallbackCaseNo || "").replace(/\s+/g, "");
+  return clean
+    ? state.matters.find((m) => String(m.caseNo || "").replace(/\s+/g, "") === clean) || null
+    : null;
+}
+
+window.closeCaseNoContextMenu = function () {
+  const menu = document.getElementById("lv-caseno-menu");
+  if (menu) menu.classList.add("hidden");
+  activeCaseNoMenuContext = null;
+};
+
+window.openCourtHelperModal = function () {
+  window.closeCaseNoContextMenu();
+  const modal = document.getElementById("lv-court-helper-modal");
+  const statusEl = document.getElementById("lv-court-helper-modal-status");
+  if (statusEl) {
+    statusEl.textContent = isCourtHelperInstalled()
+      ? `현재 상태: 크롬 확장 연동됨 (v${document.documentElement.dataset.lvCourtHelperVersion})`
+      : "현재 상태: 크롬 확장 미감지 (압축 해제 후 로드 필요)";
+  }
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+};
+
+window.closeCourtHelperModal = function () {
+  const modal = document.getElementById("lv-court-helper-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+};
+
+window.copyCaseMenuValue = function (mode) {
+  if (!activeCaseNoMenuContext) return;
+  const ctx = activeCaseNoMenuContext;
+  const text =
+    mode === "caseNo"
+      ? ctx.caseNo
+      : [ctx.courtName, ctx.caseNo, ctx.partyName].filter(Boolean).join(" ");
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  showToast(
+    mode === "caseNo"
+      ? `✓ 사건번호 "${ctx.caseNo}" 복사됨`
+      : `✓ 조회정보("${text}") 복사됨`
+  );
+  window.closeCaseNoContextMenu();
+};
+
+window.launchCourtSite = function (target) {
+  if (!activeCaseNoMenuContext) return;
+  const ctx = activeCaseNoMenuContext;
+  const isEcfs = target === "ecfs";
+  const url = isEcfs
+    ? "https://ecfs.scourt.go.kr/ecf/index.jsp"
+    : "https://ssgo.scourt.go.kr/ssgo/index.html";
+
+  const copySummary = isEcfs
+    ? ctx.caseNo
+    : [ctx.courtName, ctx.caseNo, ctx.partyName].filter(Boolean).join(" ");
+  if (copySummary && navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(copySummary).catch(() => {});
+  }
+
+  window.closeCaseNoContextMenu();
+
+  const requestId = `lv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let settled = false;
+
+  const fallbackOpen = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener("message", onAck);
+    window.open(url, "_blank", "noopener,noreferrer");
+    showToast(
+      isEcfs
+        ? `전자소송 열기 · 사건번호 "${ctx.caseNo}"가 클립보드에 복사되었습니다.`
+        : `나의사건검색 열기 · "${copySummary}" 복사됨 (확장 설치 시 법원·사건번호·당사자 자동 채움)`
+    );
+  };
+
+  const timer = setTimeout(fallbackOpen, 360);
+
+  function onAck(event) {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.type !== "LV_OPEN_COURT_SITE_ACK" || data.requestId !== requestId) return;
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    window.removeEventListener("message", onAck);
+    if (data.ok) {
+      showToast(
+        isEcfs
+          ? `✓ 전자소송 탭에 ${ctx.caseNo} 전달 완료`
+          : `✓ 나의사건검색에 법원(${ctx.courtName || "-"})·사건번호·당사자 입력 전달됨 (보안문자 직접 입력)`
+      );
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+      showToast(`확장 응답 지연으로 새 탭을 열었습니다. ("${copySummary}" 복사됨)`);
+    }
+  }
+
+  window.addEventListener("message", onAck);
+  window.postMessage(
+    {
+      type: "LV_OPEN_COURT_SITE",
+      requestId,
+      payload: {
+        target: isEcfs ? "ecfs" : "ssgo",
+        caseNo: ctx.caseNo,
+        caseYear: ctx.caseYear,
+        caseCode: ctx.caseCode,
+        caseSerial: ctx.caseSerial,
+        courtName: ctx.courtName,
+        partyName: ctx.partyName,
+        matterTitle: ctx.matterTitle,
+      },
+    },
+    window.location.origin
+  );
+};
+
+window.openCaseNoContextMenu = function (event, matterId, fallbackCaseNo) {
+  if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+  if (event && typeof event.preventDefault === "function") event.preventDefault();
+
+  const m = resolveMatterForCaseMenu(matterId, fallbackCaseNo);
+  const rawCaseNo = m?.caseNo || fallbackCaseNo || "";
+  const parts = parseCaseNoParts(rawCaseNo);
+  const courtName = extractPrimaryCourtName(m?.courtName || "");
+  const clientParty = m?.parties?.find((p) => p.role === "의뢰인")?.name || m?.parties?.[0]?.name || "";
+
+  activeCaseNoMenuContext = {
+    matterId: m?.id || matterId || "",
+    caseNo: parts.caseNo || rawCaseNo,
+    caseYear: parts.caseYear,
+    caseCode: parts.caseCode,
+    caseSerial: parts.caseSerial,
+    courtName,
+    partyName: clientParty,
+    matterTitle: m?.title || "",
+  };
+
+  const menu = document.getElementById("lv-caseno-menu");
+  if (!menu) return;
+
+  const installed = isCourtHelperInstalled();
+  const ctx = activeCaseNoMenuContext;
+
+  menu.innerHTML = `
+    <div class="border-b border-slate-800 px-2.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono text-xs font-bold text-emerald-400">${escapeHtml(ctx.caseNo || "사건번호")}</span>
+        <span class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+          installed
+            ? "bg-emerald-500/20 text-emerald-300"
+            : "bg-amber-500/15 text-amber-300"
+        }">${installed ? "확장 연동됨 ✓" : "클립보드 보조"}</span>
+      </div>
+      <p class="mt-0.5 truncate text-[11px] text-slate-400">
+        ${escapeHtml([ctx.courtName || "법원 미지정", ctx.partyName ? `당사자: ${ctx.partyName}` : ""].filter(Boolean).join(" · "))}
+      </p>
+    </div>
+    <div class="my-1 space-y-0.5">
+      <button type="button" onclick="launchCourtSite('ecfs')" class="lv-caseno-menu-item">
+        <span class="mt-0.5 text-sky-400">${LV_ICONS.externalLink}</span>
+        <span>
+          <span class="block font-semibold">전자소송에서 사건 보기</span>
+          <span class="block text-[10px] text-slate-400">ecfs.scourt.go.kr · 사건번호 전달/복사</span>
+        </span>
+      </button>
+      <button type="button" onclick="launchCourtSite('ssgo')" class="lv-caseno-menu-item">
+        <span class="mt-0.5 text-emerald-400">${LV_ICONS.scale}</span>
+        <span>
+          <span class="block font-semibold">대법원 나의사건검색에서 보기</span>
+          <span class="block text-[10px] text-slate-400">법원·사건번호·당사자 입력 (보안문자 직접 입력)</span>
+        </span>
+      </button>
+    </div>
+    <div class="my-1 border-t border-slate-800 pt-1 space-y-0.5">
+      ${
+        ctx.matterId
+          ? `<button type="button" onclick="closeCaseNoContextMenu(); openDetailModal('matter', '${escapeHtml(ctx.matterId)}')" class="lv-caseno-menu-item">
+              <span class="mt-0.5 text-slate-400">${LV_ICONS.eye}</span>
+              <span class="font-medium">사건 상세 창 열기</span>
+            </button>`
+          : ""
+      }
+      <button type="button" onclick="copyCaseMenuValue('caseNo')" class="lv-caseno-menu-item">
+        <span class="mt-0.5 text-slate-400">${LV_ICONS.copy}</span>
+        <span class="font-medium">사건번호 복사 (${escapeHtml(ctx.caseNo)})</span>
+      </button>
+      <button type="button" onclick="copyCaseMenuValue('full')" class="lv-caseno-menu-item">
+        <span class="mt-0.5 text-slate-400">${LV_ICONS.copy}</span>
+        <span class="font-medium">조회정보 복사 (법원·사건번호·당사자)</span>
+      </button>
+    </div>
+    <div class="border-t border-slate-800 pt-1">
+      <button type="button" onclick="openCourtHelperModal()" class="lv-caseno-menu-item">
+        <span class="mt-0.5 text-amber-400">${LV_ICONS.puzzle}</span>
+        <span>
+          <span class="block font-medium">${installed ? "크롬 확장 연결 정보" : "크롬 확장 설치 안내 (자동 입력용)"}</span>
+          <span class="block text-[10px] text-slate-400">나의사건검색 자동 채우기 (.zip 다운로드)</span>
+        </span>
+      </button>
+    </div>
+  `;
+
+  menu.classList.remove("hidden");
+  const targetRect = event?.currentTarget?.getBoundingClientRect?.();
+  const menuW = 288;
+  const menuH = menu.offsetHeight || 290;
+  let left = targetRect ? targetRect.left : (event?.clientX || 120);
+  let top = targetRect ? targetRect.bottom + 6 : (event?.clientY || 120);
+  if (left + menuW > window.innerWidth - 10) left = Math.max(10, window.innerWidth - menuW - 10);
+  if (top + menuH > window.innerHeight - 10) top = Math.max(10, (targetRect ? targetRect.top - menuH - 6 : window.innerHeight - menuH - 10));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+};
+
+document.addEventListener("click", (e) => {
+  const menu = document.getElementById("lv-caseno-menu");
+  if (!menu || menu.classList.contains("hidden")) return;
+  if (!menu.contains(e.target) && !e.target?.closest?.(".lv-caseno-trigger")) {
+    window.closeCaseNoContextMenu();
+  }
+});
+
+window.addEventListener(
+  "scroll",
+  () => {
+    const menu = document.getElementById("lv-caseno-menu");
+    if (menu && !menu.classList.contains("hidden")) window.closeCaseNoContextMenu();
+  },
+  true
+);
+
+/* ============================================================================
+ * Table Excel (.xlsx) Export Modal — Lawyer Primary Filter + Column Selection
+ * ============================================================================ */
+function getExportTableConfig(kind) {
+  if (kind === "clients") {
+    const orderedCols = getOrderedCols("clients").map((c) => ({
+      key: c.key,
+      label: c.label,
+      getValue: (row) => {
+        if (state.excelExport.includeDecryptedPii && state.revealedClients?.[row.id]) {
+          if (c.key === "phone") return row.phone || row.phoneMasked || "(없음)";
+          if (c.key === "idNumber") return row.idNumber || row.idMasked || "(없음)";
+        }
+        return getClientColFilterValue(row, c.key);
+      },
+    }));
+    const rows = getFilteredClients();
+    const lawyerSet = new Set();
+    state.clients.forEach((c) => {
+      const lbl = getClientAssignedLawyerLabel(c);
+      lbl.split(/[,/]+/).map((s) => s.trim()).filter((s) => s && s !== "(미지정)").forEach((n) => lawyerSet.add(n));
+    });
+    return {
+      title: "고객 · PII 테이블 엑셀 추출",
+      filePrefix: "고객PII",
+      sheetName: "고객_PII",
+      rows,
+      columns: orderedCols,
+      lawyerOptions: Array.from(lawyerSet).sort((a, b) => a.localeCompare(b, "ko")),
+      getRowLawyers: (c) =>
+        getClientAssignedLawyerLabel(c)
+          .split(/[,/]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      visibleDefaultCols: orderedCols.map((c) => c.key),
+      coreDefaultCols: orderedCols.map((c) => c.key),
+      currentColFilters: state.clientColFilters || {},
+    };
+  }
+
+  const orderedCols = getOrderedCols("matters").map((c) => ({
+    key: c.key,
+    label: c.label,
+    getValue: (m) => getMatterColFilterValue(m, c.key),
+  }));
+  const visible = getVisibleMatters();
+  const lawyerSet = new Set();
+  visible.forEach((m) => {
+    if (m.handlingLawyer) lawyerSet.add(m.handlingLawyer.trim());
+    if (m.retainingLawyer) lawyerSet.add(m.retainingLawyer.trim());
+  });
+  return {
+    title: "사건 관리 테이블 엑셀 추출",
+    filePrefix: "사건관리",
+    sheetName: "사건관리",
+    rows: getFilteredMatters(),
+    columns: orderedCols,
+    lawyerOptions: Array.from(lawyerSet).sort((a, b) => a.localeCompare(b, "ko")),
+    getRowLawyers: (m, mode) => {
+      if (mode === "handling") return m.handlingLawyer ? [m.handlingLawyer.trim()] : [];
+      if (mode === "retaining") return m.retainingLawyer ? [m.retainingLawyer.trim()] : [];
+      return [m.handlingLawyer, m.retainingLawyer].map((s) => (s || "").trim()).filter(Boolean);
+    },
+    visibleDefaultCols: orderedCols.filter((c) => state.visibleCols[c.key]).map((c) => c.key),
+    coreDefaultCols: orderedCols.filter((c) => CORE_COL_PRESET[c.key]).map((c) => c.key),
+    currentColFilters: state.matterColFilters || {},
+  };
+}
+
+function getFilteredExportRows(cfg) {
+  const ex = state.excelExport;
+  const lawyerSet = new Set((ex.selectedLawyers || []).filter(Boolean));
+  const colMap = new Map(cfg.columns.map((c) => [c.key, c]));
+  const valueEntries = Object.entries(ex.colValueFilters || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+  const textEntries = Object.entries(ex.colTextFilters || {}).filter(([, q]) => String(q || "").trim().length > 0);
+
+  return cfg.rows.filter((row) => {
+    if (lawyerSet.size > 0) {
+      const rowLawyers = cfg.getRowLawyers(row, ex.lawyerMode || "all");
+      if (!rowLawyers.some((n) => lawyerSet.has(n))) return false;
+    }
+    for (const [colKey, allowed] of valueEntries) {
+      const col = colMap.get(colKey);
+      if (!col) continue;
+      const val = String(col.getValue(row) ?? "").trim() || "(없음)";
+      if (!allowed.includes(val)) return false;
+    }
+    for (const [colKey, query] of textEntries) {
+      const col = colMap.get(colKey);
+      if (!col) continue;
+      if (!matchKoreanQuery(String(col.getValue(row) ?? ""), query)) return false;
+    }
+    return true;
+  });
+}
+
+window.openExcelExportModal = function (kind) {
+  const cfg = getExportTableConfig(kind);
+  state.excelExport = {
+    open: true,
+    kind,
+    selectedLawyers:
+      kind === "matters" && state.matterLawyer && state.matterLawyer !== "all"
+        ? [state.matterLawyer]
+        : [],
+    lawyerMode: "all",
+    selectedCols: [...cfg.visibleDefaultCols],
+    colValueFilters: JSON.parse(JSON.stringify(cfg.currentColFilters || {})),
+    colTextFilters: {},
+    activeFilterCol: cfg.columns[0]?.key || "",
+    includeDecryptedPii: false,
+  };
+  const modal = document.getElementById("lv-excel-export-modal");
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+  renderExcelExportModal();
+};
+
+window.closeExcelExportModal = function () {
+  state.excelExport.open = false;
+  const modal = document.getElementById("lv-excel-export-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+};
+
+window.toggleExportLawyer = function (name) {
+  const list = state.excelExport.selectedLawyers || [];
+  if (list.includes(name)) {
+    state.excelExport.selectedLawyers = list.filter((x) => x !== name);
+  } else {
+    state.excelExport.selectedLawyers = [...list, name];
+  }
+  renderExcelExportModal();
+};
+
+window.selectAllExportLawyers = function () {
+  state.excelExport.selectedLawyers = [];
+  renderExcelExportModal();
+};
+
+window.setExportLawyerMode = function (mode) {
+  state.excelExport.lawyerMode = mode || "all";
+  renderExcelExportModal();
+};
+
+window.applyExportColPreset = function (preset) {
+  const cfg = getExportTableConfig(state.excelExport.kind);
+  if (preset === "all") state.excelExport.selectedCols = cfg.columns.map((c) => c.key);
+  else if (preset === "core") state.excelExport.selectedCols = [...cfg.coreDefaultCols];
+  else state.excelExport.selectedCols = [...cfg.visibleDefaultCols];
+  renderExcelExportModal();
+};
+
+window.toggleExportCol = function (colKey) {
+  const sel = state.excelExport.selectedCols || [];
+  if (sel.includes(colKey)) {
+    if (sel.length <= 1) {
+      showToast("최소 1개 이상의 열을 선택해야 합니다.");
+      return;
+    }
+    state.excelExport.selectedCols = sel.filter((k) => k !== colKey);
+  } else {
+    state.excelExport.selectedCols = [...sel, colKey];
+  }
+  renderExcelExportModal();
+};
+
+window.setExportActiveFilterCol = function (colKey) {
+  state.excelExport.activeFilterCol = colKey;
+  renderExcelExportModal();
+};
+
+window.setExportColTextFilter = function (colKey, val) {
+  state.excelExport.colTextFilters[colKey] = val;
+  renderExcelExportModal();
+  const inp = document.getElementById("lv-export-col-search");
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch {}
+  }
+};
+
+window.toggleExportColValue = function (colKey, val) {
+  const cur = state.excelExport.colValueFilters[colKey] || [];
+  if (cur.includes(val)) {
+    const next = cur.filter((x) => x !== val);
+    if (next.length === 0) delete state.excelExport.colValueFilters[colKey];
+    else state.excelExport.colValueFilters[colKey] = next;
+  } else {
+    state.excelExport.colValueFilters[colKey] = [...cur, val];
+  }
+  renderExcelExportModal();
+};
+
+window.clearExportColFilter = function (colKey) {
+  delete state.excelExport.colValueFilters[colKey];
+  delete state.excelExport.colTextFilters[colKey];
+  renderExcelExportModal();
+};
+
+window.resetAllExportFilters = function () {
+  state.excelExport.selectedLawyers = [];
+  state.excelExport.lawyerMode = "all";
+  state.excelExport.colValueFilters = {};
+  state.excelExport.colTextFilters = {};
+  renderExcelExportModal();
+};
+
+window.toggleExportIncludeDecryptedPii = function () {
+  state.excelExport.includeDecryptedPii = !state.excelExport.includeDecryptedPii;
+  renderExcelExportModal();
+};
+
+window.executeExcelExportDownload = function () {
+  const cfg = getExportTableConfig(state.excelExport.kind);
+  const selectedSet = new Set(state.excelExport.selectedCols || []);
+  const exportCols = cfg.columns.filter((c) => selectedSet.has(c.key));
+  if (exportCols.length === 0) {
+    showToast("추출할 열을 1개 이상 선택해주세요.");
+    return;
+  }
+  const filteredRows = getFilteredExportRows(cfg);
+  if (filteredRows.length === 0) {
+    showToast("현재 필터 조건에 일치하는 행이 없습니다.");
+    return;
+  }
+  const filename = window.LvXlsxExport.buildExportFilename(
+    cfg.filePrefix,
+    state.excelExport.selectedLawyers
+  );
+  window.LvXlsxExport.downloadXlsxFile({
+    filename,
+    sheetName: cfg.sheetName,
+    columns: exportCols,
+    rows: filteredRows,
+  });
+  showToast(`✓ ${filename} (${filteredRows.length}건 · ${exportCols.length}열) 다운로드됨`);
+  window.closeExcelExportModal();
+};
+
+function renderExcelExportModal() {
+  const body = document.getElementById("lv-excel-export-body");
+  if (!body || !state.excelExport?.open) return;
+
+  const ex = state.excelExport;
+  const cfg = getExportTableConfig(ex.kind);
+  const filteredRows = getFilteredExportRows(cfg);
+  const selectedColSet = new Set(ex.selectedCols || []);
+  const exportCols = cfg.columns.filter((c) => selectedColSet.has(c.key));
+  const activeCol = cfg.columns.find((c) => c.key === ex.activeFilterCol) || cfg.columns[0];
+
+  const distinctVals = activeCol
+    ? Array.from(new Set(cfg.rows.map((r) => String(activeCol.getValue(r) ?? "").trim() || "(없음)")))
+        .sort((a, b) => a.localeCompare(b, "ko", { numeric: true }))
+        .slice(0, 60)
+    : [];
+  const selectedValsForActive = new Set(ex.colValueFilters[activeCol?.key] || []);
+  const activeColSearch = ex.colTextFilters[activeCol?.key] || "";
+
+  const activeFilterCount =
+    Object.keys(ex.colValueFilters || {}).length +
+    Object.values(ex.colTextFilters || {}).filter((v) => String(v || "").trim()).length;
+
+  body.innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300">${LV_ICONS.fileSpreadsheet}</span>
+          <h2 id="lv-excel-export-title" class="text-base font-bold text-white">${escapeHtml(cfg.title)}</h2>
+          <span class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">
+            추출 대상 ${filteredRows.length}건 · ${exportCols.length}열
+          </span>
+        </div>
+        <p class="mt-1 text-xs text-slate-400">
+          변호사별 필터를 우선 선택한 뒤, 원하는 열과 열별 상세 필터를 조합해 .xlsx 파일로 내려받습니다.
+        </p>
+      </div>
+      <button type="button" onclick="window.closeExcelExportModal()" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="닫기">✕</button>
+    </div>
+
+    <!-- 1. Primary UI: Lawyer Filter -->
+    <div class="mt-4 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">기본 필터</span>
+          <h3 class="text-xs font-bold text-white">변호사별 필터링</h3>
+          <span class="text-[11px] text-slate-400">${ex.selectedLawyers.length === 0 ? "전체 변호사 선택됨" : `${ex.selectedLawyers.length}명 선택됨`}</span>
+        </div>
+        ${
+          ex.kind === "matters"
+            ? `<div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                ${[
+                  ["all", "수임·수행 모두"],
+                  ["handling", "수행변호사만"],
+                  ["retaining", "수임변호사만"],
+                ]
+                  .map(
+                    ([k, lbl]) => `<button type="button" onclick="setExportLawyerMode('${k}')" class="rounded-md px-2 py-0.5 font-medium ${ex.lawyerMode === k ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">${lbl}</button>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+      </div>
+      <div class="mt-2.5 flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onclick="selectAllExportLawyers()"
+          class="rounded-full border px-3 py-1 text-xs font-semibold transition ${
+            ex.selectedLawyers.length === 0
+              ? "border-emerald-500 bg-emerald-600 text-white"
+              : "border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500/60"
+          }"
+        >
+          전체 변호사 (${cfg.rows.length}건)
+        </button>
+        ${cfg.lawyerOptions
+          .map((name) => {
+            const active = ex.selectedLawyers.includes(name);
+            return `<button
+              type="button"
+              data-export-lawyer="${escapeHtml(name)}"
+              onclick="toggleExportLawyer(decodeURIComponent('${encArg(name)}'))"
+              class="rounded-full border px-3 py-1 text-xs font-medium transition ${
+                active
+                  ? "border-emerald-500 bg-emerald-600 text-white"
+                  : "border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500/60 hover:text-white"
+              }"
+            >${escapeHtml(name)}</button>`;
+          })
+          .join("")}
+      </div>
+    </div>
+
+    <!-- 2 & 3: Column Picker + Per-Column Filtering -->
+    <div class="mt-3 grid gap-3 lg:grid-cols-2">
+      <!-- Column Selection -->
+      <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <h3 class="text-xs font-bold text-white">추출 열 선택 (${exportCols.length}/${cfg.columns.length})</h3>
+          <div class="flex flex-wrap gap-1 text-[11px]">
+            <button type="button" onclick="applyExportColPreset('visible')" class="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white">현재 화면 열</button>
+            <button type="button" onclick="applyExportColPreset('core')" class="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white">핵심 열</button>
+            <button type="button" onclick="applyExportColPreset('all')" class="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white">전체 열</button>
+          </div>
+        </div>
+        <div class="custom-scroll mt-2.5 grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+          ${cfg.columns
+            .map(
+              (col) => `
+            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800/80 bg-slate-900/70 px-2.5 py-1.5 text-[11px] text-slate-200 hover:border-emerald-500/45">
+              <input
+                type="checkbox"
+                data-export-col="${escapeHtml(col.key)}"
+                ${selectedColSet.has(col.key) ? "checked" : ""}
+                onchange="toggleExportCol('${escapeHtml(col.key)}')"
+                class="h-3.5 w-3.5 accent-emerald-500"
+              />
+              <span class="truncate">${escapeHtml(col.label)}</span>
+            </label>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <!-- Per-Column Filtering -->
+      <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <h3 class="text-xs font-bold text-white">나머지 열별 추가 필터링 ${activeFilterCount > 0 ? `<span class="text-amber-300">(${activeFilterCount})</span>` : ""}</h3>
+          ${
+            activeFilterCount > 0 || ex.selectedLawyers.length > 0
+              ? `<button type="button" onclick="resetAllExportFilters()" class="text-[11px] text-amber-300 hover:underline">전체 필터 초기화</button>`
+              : ""
+          }
+        </div>
+        <div class="custom-scroll mt-2 flex gap-1 overflow-x-auto pb-1">
+          ${cfg.columns
+            .map((col) => {
+              const hasValFilter = (ex.colValueFilters[col.key] || []).length > 0;
+              const hasTextFilter = Boolean(String(ex.colTextFilters[col.key] || "").trim());
+              const isAct = activeCol?.key === col.key;
+              return `<button
+                type="button"
+                onclick="setExportActiveFilterCol('${escapeHtml(col.key)}')"
+                class="shrink-0 rounded-md border px-2 py-1 text-[11px] transition ${
+                  isAct
+                    ? "border-emerald-500 bg-emerald-600/25 font-semibold text-emerald-200"
+                    : hasValFilter || hasTextFilter
+                    ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+                }"
+              >${escapeHtml(col.label.split(" ")[0])}${hasValFilter || hasTextFilter ? " ●" : ""}</button>`;
+            })
+            .join("")}
+        </div>
+        ${
+          activeCol
+            ? `<div class="mt-2 space-y-2">
+                <div class="flex items-center gap-1.5">
+                  <input
+                    id="lv-export-col-search"
+                    type="text"
+                    value="${escapeHtml(activeColSearch)}"
+                    placeholder="${escapeHtml(activeCol.label)} 포함/초성 필터..."
+                    oninput="if(!window.KoreanSearch.isImeComposing(event)) setExportColTextFilter('${escapeHtml(activeCol.key)}', this.value)"
+                    oncompositionend="setExportColTextFilter('${escapeHtml(activeCol.key)}', this.value)"
+                    class="h-8 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-white outline-none focus:border-emerald-500"
+                  />
+                  ${
+                    selectedValsForActive.size > 0 || activeColSearch
+                      ? `<button type="button" onclick="clearExportColFilter('${escapeHtml(activeCol.key)}')" class="h-8 rounded-lg border border-slate-700 px-2 text-[11px] text-slate-300 hover:text-white">해제</button>`
+                      : ""
+                  }
+                </div>
+                <div class="custom-scroll max-h-32 space-y-1 overflow-y-auto pr-1">
+                  ${distinctVals
+                    .map(
+                      (val) => `
+                    <label class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800">
+                      <input
+                        type="checkbox"
+                        ${selectedValsForActive.has(val) ? "checked" : ""}
+                        onchange="toggleExportColValue('${escapeHtml(activeCol.key)}', decodeURIComponent('${encArg(val)}'))"
+                        class="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                      <span class="truncate">${escapeHtml(val)}</span>
+                    </label>`
+                    )
+                    .join("")}
+                </div>
+              </div>`
+            : ""
+        }
+      </div>
+    </div>
+
+    ${
+      ex.kind === "clients"
+        ? `<div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2 text-xs">
+            <span class="text-slate-300">보안 설정: 연락처 · 주민/사업자번호는 기본적으로 마스킹 상태로 추출됩니다.</span>
+            <label class="flex cursor-pointer items-center gap-2 font-medium text-emerald-300">
+              <input type="checkbox" ${ex.includeDecryptedPii ? "checked" : ""} onchange="toggleExportIncludeDecryptedPii()" class="h-3.5 w-3.5 accent-emerald-500" />
+              <span>현재 복호화된 원문 포함</span>
+            </label>
+          </div>`
+        : ""
+    }
+
+    <!-- Live Preview (top 3 rows) -->
+    <div class="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+      <div class="mb-2 flex items-center justify-between text-[11px] text-slate-400">
+        <span>추출 미리보기 (상위 ${Math.min(3, filteredRows.length)}건 / 전체 ${filteredRows.length}건)</span>
+        <span class="font-mono">${escapeHtml(window.LvXlsxExport.buildExportFilename(cfg.filePrefix, ex.selectedLawyers))}</span>
+      </div>
+      ${
+        filteredRows.length === 0
+          ? `<p class="py-4 text-center text-xs text-amber-300">현재 필터 조건에 해당하는 행이 없습니다. 조건을 완화해주세요.</p>`
+          : `<div class="custom-scroll overflow-x-auto">
+              <table class="w-full border-collapse text-left text-[11px]">
+                <thead>
+                  <tr class="border-b border-slate-800 text-slate-300">
+                    ${exportCols.slice(0, 6).map((c) => `<th class="px-2 py-1 font-semibold whitespace-nowrap">${escapeHtml(c.label)}</th>`).join("")}
+                    ${exportCols.length > 6 ? `<th class="px-2 py-1 text-slate-500">+${exportCols.length - 6}열</th>` : ""}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                  ${filteredRows
+                    .slice(0, 3)
+                    .map(
+                      (r) => `
+                    <tr>
+                      ${exportCols
+                        .slice(0, 6)
+                        .map((c) => `<td class="max-w-[160px] truncate px-2 py-1">${escapeHtml(c.getValue(r))}</td>`)
+                        .join("")}
+                      ${exportCols.length > 6 ? `<td class="px-2 py-1 text-slate-500">…</td>` : ""}
+                    </tr>`
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>`
+      }
+    </div>
+
+    <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
+      <button type="button" onclick="window.closeExcelExportModal()" class="h-9 rounded-lg border border-slate-700 px-3.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white">취소</button>
+      <button
+        type="button"
+        id="btn-confirm-excel-export"
+        ${filteredRows.length === 0 || exportCols.length === 0 ? "disabled" : ""}
+        onclick="executeExcelExportDownload()"
+        class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-40"
+      >
+        ${LV_ICONS.fileSpreadsheet}
+        <span>엑셀(.xlsx) 다운로드 (${filteredRows.length}건 · ${exportCols.length}열)</span>
+      </button>
+    </div>
+  `;
+}
