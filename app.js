@@ -1337,6 +1337,8 @@ function persistSavedColPresets(presets) {
 // ==========================================
 // Rich 100% Fake Sample Data (Lawtop 25-col + Staff/Lawyer RLS)
 // ==========================================
+const LIST_PAGE_SIZE = 100;
+
 const state = {
   activeTab: "matters", // Start directly or keep dashboard? Keep dashboard default for first impression
   activePersonaId: "u3", // Default staff perspective (u3: staff, u2: lawyer, u1: owner)
@@ -1346,6 +1348,7 @@ const state = {
   matterSubCat: "all",
   matterLawyer: "all",
   matterSort: "hearing",
+  matterPage: 1,
   colPresetId: "core", // core | all | custom | saved id
   savedColPresets: loadSavedColPresets(),
   colPickerOpen: false,
@@ -1357,12 +1360,14 @@ const state = {
   matterColSort: null,
   matterConfirmDeleteId: null,
   clientQuery: "",
+  clientPage: 1,
   clientEditMode: false,
   clientInputMode: "split",
   showNewClientRow: false,
   clientColFilters: {},
   clientColSort: null,
   clientConfirmDeleteId: null,
+  auditPage: 1,
   revealedClients: {},
   detailModalStack: [], // Array of { stackId, kind, id, extra, confirmDelete, showAddHearing, courtTab, draft, rect, zIndex, hidden }
   activeWindowId: null,
@@ -3615,9 +3620,105 @@ function renderMatterCellHtml(m, colKey, edit) {
   }
 }
 
+function paginateList(items, requestedPage, pageSize = LIST_PAGE_SIZE) {
+  const safeSize = Math.max(1, Math.floor(pageSize));
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safeSize));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(Number(requestedPage) || 1)));
+  if (totalItems === 0) {
+    return { items: [], page: 1, pageSize: safeSize, totalItems: 0, totalPages: 1, startRow: 0, endRow: 0 };
+  }
+  const startIdx = (page - 1) * safeSize;
+  const sliced = items.slice(startIdx, startIdx + safeSize);
+  return {
+    items: sliced,
+    page,
+    pageSize: safeSize,
+    totalItems,
+    totalPages,
+    startRow: startIdx + 1,
+    endRow: startIdx + sliced.length,
+  };
+}
+
+function buildPreviewPageWindow(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const set = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  const sorted = [...set].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const p = sorted[i];
+    if (i > 0 && p - sorted[i - 1] > 1) out.push("ellipsis");
+    out.push(p);
+  }
+  return out;
+}
+
+function renderPaginationBarHtml(kind, meta) {
+  const win = buildPreviewPageWindow(meta.page, meta.totalPages);
+  const btnCls =
+    "inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40";
+  return `
+    <div data-pagination-bar="${kind}" class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/75 px-3.5 py-2 text-xs text-slate-300">
+      <div class="tabular-nums">
+        ${
+          meta.totalItems === 0
+            ? `<span>총 0건 · 페이지당 ${meta.pageSize}건</span>`
+            : `<span>총 <strong class="font-semibold text-white">${meta.totalItems}</strong>건 중 <strong class="font-semibold text-white">${meta.startRow}–${meta.endRow}</strong> 표시 · 페이지당 ${meta.pageSize}건</span>`
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        <button type="button" onclick="setListPage('${kind}', 1)" ${meta.page <= 1 ? "disabled" : ""} aria-label="첫 페이지" class="${btnCls}">«</button>
+        <button type="button" onclick="setListPage('${kind}', ${Math.max(1, meta.page - 1)})" ${meta.page <= 1 ? "disabled" : ""} aria-label="이전 페이지" class="${btnCls}">‹</button>
+        ${win
+          .map((p) =>
+            p === "ellipsis"
+              ? `<span class="px-1 text-[11px] text-slate-500">…</span>`
+              : `<button type="button" onclick="setListPage('${kind}', ${p})" class="inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg border px-2 text-xs font-semibold tabular-nums ${
+                  p === meta.page
+                    ? "border-emerald-500 bg-emerald-600 text-white"
+                    : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
+                }">${p}</button>`
+          )
+          .join("")}
+        <button type="button" onclick="setListPage('${kind}', ${Math.min(meta.totalPages, meta.page + 1)})" ${meta.page >= meta.totalPages ? "disabled" : ""} aria-label="다음 페이지" class="${btnCls}">›</button>
+        <button type="button" onclick="setListPage('${kind}', ${meta.totalPages})" ${meta.page >= meta.totalPages ? "disabled" : ""} aria-label="마지막 페이지" class="${btnCls}">»</button>
+        <span class="ml-1.5 text-[11px] tabular-nums text-slate-400">${meta.page} / ${meta.totalPages} 페이지</span>
+      </div>
+    </div>
+  `;
+}
+
+window.setListPage = function (kind, nextPage) {
+  const safePage = Math.max(1, Math.floor(Number(nextPage) || 1));
+  if (kind === "matters") {
+    state.matterPage = safePage;
+    state.focusedMatterRowIdx = -1;
+    patchMattersWorkspace();
+    const sc = document.querySelector('[data-scroll-key="matters-table"]');
+    if (sc) sc.scrollTop = 0;
+  } else if (kind === "clients") {
+    state.clientPage = safePage;
+    state.focusedClientRowIdx = -1;
+    patchClientsWorkspace();
+    const sc = document.querySelector('[data-scroll-key="clients-table"]');
+    if (sc) sc.scrollTop = 0;
+  } else if (kind === "audit") {
+    state.auditPage = safePage;
+    patchSecurityAuditWorkspace();
+    const sc = document.querySelector('[data-scroll-key="security-audit-table"]');
+    if (sc) sc.scrollTop = 0;
+  }
+};
+
 function renderMattersTableHtml(filtered) {
   const c = state.visibleCols;
   const visCols = getOrderedColumns("matters").filter((col) => c[col.key]);
+  const pageMeta = paginateList(filtered, state.matterPage, LIST_PAGE_SIZE);
+  state.matterPage = pageMeta.page;
+  const pageItems = pageMeta.items;
 
   if (filtered.length === 0 && !(state.matterEditMode && state.showNewMatterRow)) {
     return `
@@ -3635,7 +3736,7 @@ function renderMattersTableHtml(filtered) {
 
   return `
     <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-      <div data-scroll-key="matters-table" class="custom-scroll h-[calc(100vh-210px)] min-h-[420px] overflow-auto">
+      <div data-scroll-key="matters-table" class="custom-scroll h-[calc(100vh-290px)] min-h-[360px] overflow-auto">
         <table class="lv-resizable-table whitespace-nowrap text-left text-xs" style="width: ${totalWidth}px; min-width: 100%;">
           <colgroup>
             <col style="width: 36px" />
@@ -3652,8 +3753,8 @@ function renderMattersTableHtml(filtered) {
               <th class="w-8 px-2.5 py-2.5 text-center">
                 <input
                   type="checkbox"
-                  aria-label="전체 사건 선택"
-                  ${filtered.length > 0 && filtered.every((m) => state.courtSync.selectedMatterIds[m.id]) ? "checked" : ""}
+                  aria-label="현재 페이지 사건 전체 선택"
+                  ${pageItems.length > 0 && pageItems.every((m) => state.courtSync.selectedMatterIds[m.id]) ? "checked" : ""}
                   onchange="toggleAllMatterBatchSelect(this.checked)"
                   class="h-3.5 w-3.5 accent-emerald-500"
                 />
@@ -3688,7 +3789,7 @@ function renderMattersTableHtml(filtered) {
               </tr>`
                 : ""
             }
-            ${filtered
+            ${pageItems
               .map((m, idx) => {
                 const isSelected = state.detailModalStack.some((x) => x.kind === "matter" && x.id === m.id);
                 const isKbFocused = !state.matterEditMode && state.focusedMatterRowIdx === idx;
@@ -3743,6 +3844,7 @@ function renderMattersTableHtml(filtered) {
           </tbody>
         </table>
       </div>
+      ${renderPaginationBarHtml("matters", pageMeta)}
     </div>
   `;
 }
@@ -3985,6 +4087,8 @@ function bindMattersEvents() {
   if (input) {
     input.addEventListener("input", (e) => {
       state.matterQuery = e.target.value;
+      state.matterPage = 1;
+      state.focusedMatterRowIdx = -1;
       patchMattersWorkspace();
     });
   }
@@ -3992,6 +4096,8 @@ function bindMattersEvents() {
   if (subSel) {
     subSel.addEventListener("change", (e) => {
       state.matterSubCat = e.target.value;
+      state.matterPage = 1;
+      state.focusedMatterRowIdx = -1;
       patchMattersWorkspace();
     });
   }
@@ -3999,6 +4105,8 @@ function bindMattersEvents() {
   if (lawSel) {
     lawSel.addEventListener("change", (e) => {
       state.matterLawyer = e.target.value;
+      state.matterPage = 1;
+      state.focusedMatterRowIdx = -1;
       patchMattersWorkspace();
     });
   }
@@ -4007,6 +4115,8 @@ function bindMattersEvents() {
     sortSel.addEventListener("change", (e) => {
       state.matterColSort = null;
       state.matterSort = e.target.value;
+      state.matterPage = 1;
+      state.focusedMatterRowIdx = -1;
       patchMattersWorkspace();
     });
   }
@@ -4310,6 +4420,9 @@ function renderClientCellHtml(c, colKey, edit, isRevealed) {
 
 function renderClientsTableHtml() {
   const rows = getFilteredClients();
+  const pageMeta = paginateList(rows, state.clientPage, LIST_PAGE_SIZE);
+  state.clientPage = pageMeta.page;
+  const pageItems = pageMeta.items;
   const edit = state.clientEditMode;
   const orderedCols = getOrderedColumns("clients");
   const totalWidth =
@@ -4318,7 +4431,7 @@ function renderClientsTableHtml() {
 
   return `
       <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
-        <div data-scroll-key="clients-table" class="custom-scroll h-[calc(100vh-210px)] min-h-[420px] overflow-auto">
+        <div data-scroll-key="clients-table" class="custom-scroll h-[calc(100vh-290px)] min-h-[360px] overflow-auto">
           <table class="lv-resizable-table whitespace-nowrap text-left text-xs" style="width: ${totalWidth}px; min-width: 100%;">
             <colgroup>
               ${orderedCols
@@ -4360,7 +4473,7 @@ function renderClientsTableHtml() {
               ${
                 rows.length === 0
                   ? `<tr><td colspan="${orderedCols.length + 1}" class="px-6 py-12 text-center text-xs text-slate-500">검색 조건 또는 열 필터에 일치하는 고객이 없습니다.</td></tr>`
-                  : rows
+                  : pageItems
                       .map((c, idx) => {
                         const isRevealed = Boolean(state.revealedClients[c.id]);
                         const confirmingDel = state.clientConfirmDeleteId === c.id;
@@ -4408,6 +4521,7 @@ function renderClientsTableHtml() {
             </tbody>
           </table>
         </div>
+        ${renderPaginationBarHtml("clients", pageMeta)}
       </div>`;
 }
 
@@ -4694,6 +4808,9 @@ function getUserAccessibleMatters(user) {
 
 function renderSecurityAuditTableHtml() {
   const filteredAuditLogs = getFilteredAuditLogs();
+  const pageMeta = paginateList(filteredAuditLogs, state.auditPage, LIST_PAGE_SIZE);
+  state.auditPage = pageMeta.page;
+  const pageItems = pageMeta.items;
   const orderedAuditCols = getOrderedColumns("audit");
 
   return `
@@ -4717,8 +4834,8 @@ function renderSecurityAuditTableHtml() {
               </thead>
               <tbody class="divide-y divide-slate-800/75 tabular-nums">
                 ${
-                  filteredAuditLogs.length > 0
-                    ? filteredAuditLogs
+                  pageItems.length > 0
+                    ? pageItems
                         .map((l) => {
                           const meta = getAuditActionMeta(l.action);
                           const aq = state.securityAuditQuery;
@@ -4756,6 +4873,7 @@ function renderSecurityAuditTableHtml() {
               </tbody>
             </table>
           </div>
+          ${renderPaginationBarHtml("audit", pageMeta)}
         </div>`;
 }
 
@@ -5511,6 +5629,8 @@ window.openMatter = function (matterId) {
 
 window.setMatterFilter = function (key) {
   state.matterFilter = key;
+  state.matterPage = 1;
+  state.focusedMatterRowIdx = -1;
   renderApp();
 };
 
@@ -5911,6 +6031,7 @@ window.setDashboardQuery = function (val, clearInput = false) {
 
 window.setClientQuery = function (val, clearInput = false) {
   state.clientQuery = val;
+  state.clientPage = 1;
   state.focusedClientRowIdx = -1;
   if (clearInput) {
     const inp = document.getElementById("clients-quick-search");
@@ -5924,6 +6045,7 @@ window.setClientQuery = function (val, clearInput = false) {
 
 window.setSecurityAuditQuery = function (val) {
   state.securityAuditQuery = val;
+  state.auditPage = 1;
   patchSecurityAuditWorkspace();
 };
 
@@ -8088,13 +8210,15 @@ window.toggleMatterBatchSelect = function (matterId, checked) {
 };
 
 window.toggleAllMatterBatchSelect = function (checked) {
-  const rows = getFilteredMatters();
+  const rows = paginateList(getFilteredMatters(), state.matterPage, LIST_PAGE_SIZE).items;
   if (checked) {
     rows.forEach((m) => {
       state.courtSync.selectedMatterIds[m.id] = true;
     });
   } else {
-    state.courtSync.selectedMatterIds = {};
+    rows.forEach((m) => {
+      delete state.courtSync.selectedMatterIds[m.id];
+    });
   }
   patchMattersSyncWidget();
   patchMattersWorkspace();
@@ -8232,6 +8356,7 @@ window.confirmUserKillSwitch = function (userId) {
 
 window.setSecurityAuditFilter = function (category) {
   state.securityAuditFilter = category || "all";
+  state.auditPage = 1;
   renderApp();
 };
 
@@ -9920,7 +10045,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (state.activeTab === "matters") {
-      const rows = getFilteredMatters();
+      const rows = paginateList(getFilteredMatters(), state.matterPage, LIST_PAGE_SIZE).items;
       if (k === "s") {
         e.preventDefault();
         window.runCourtSyncAll();
@@ -9968,7 +10093,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (state.activeTab === "clients") {
-      const rows = getFilteredClients();
+      const rows = paginateList(getFilteredClients(), state.clientPage, LIST_PAGE_SIZE).items;
       if (k === "n") {
         e.preventDefault();
         if (state.clientEditMode) window.toggleNewClientRow();
