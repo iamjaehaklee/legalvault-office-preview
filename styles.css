@@ -1750,3 +1750,24 @@ html.lv-light #lv-court-helper-modal,
 html.lv-light #lv-excel-export-modal {
   background-color: rgba(15, 23, 42, 0.56) !important;
 }
+
+/* Outlook-style Monthly Calendar Grid Light Mode Crispness */
+html.lv-light .lv-cal-grid {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.lv-light .lv-cal-cell {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html.lv-light .lv-cal-cell.is-outside {
+  background-color: #f8fafc !important;
+  color: #64748b !important;
+}
+
+html.lv-light .lv-cal-cell.is-selected {
+  background-color: #ecfdf5 !important;
+}

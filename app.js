@@ -1384,6 +1384,11 @@ const state = {
   dashboardQuery: "",
   dashboardLeftFilter: "all", // all | unread | brief | order | service
   dashboardHearingFilter: "all", // all | unacked
+  dashboardHearingView: "list", // list | calendar
+  dashboardCalendarWide: true,
+  dashboardCalendarYear: 2026,
+  dashboardCalendarMonth: 11, // 0-indexed (11 = Dec 2026)
+  dashboardCalendarSelectedDate: "2026-12-12",
   dashboardSplitPct: loadDashSplitPct(),
   focusedMatterRowIdx: -1,
   focusedClientRowIdx: -1,
@@ -1587,6 +1592,23 @@ const state = {
         { type: "보전처분", court: "서울중앙지방법원", caseNo: "2026카합201", result: "인용 (부동산가압류)", linkedId: "" },
         { type: "관련 형사", court: "서울동부지방법원", caseNo: "2026고단8821", result: "공판 진행중", linkedId: "m3" },
       ],
+      stageHistories: [
+        {
+          id: "sh-m1-1",
+          transitionType: "이송 · 재배당",
+          transitionDate: "2026-11-30",
+          prevCaseNo: "2026가단90112",
+          prevCourtName: "서울중앙지방법원",
+          prevCourtDepartment: "민사9단독",
+          prevResultNote: "소송가액 확장(1.85억)으로 합의부 이송 결정",
+          nextCaseNo: "2026가합12345",
+          nextCourtName: "서울중앙지방법원",
+          nextCourtDepartment: "민사합의 제15부, 재판장 이판사, 주심판사 최판사",
+          memo: "청구취지 확장으로 단독사건에서 합의부로 재배당",
+          changedByName: "이소속",
+          createdAt: "2026-11-30T11:20:00+09:00",
+        },
+      ],
     },
     {
       id: "m2",
@@ -1684,6 +1706,38 @@ const state = {
       parties: [
         { name: "김민수", role: "의뢰인", position: "피고인" },
         { name: "서울동부지방검찰청", role: "상대방", position: "검사" },
+      ],
+      stageHistories: [
+        {
+          id: "sh-m3-2",
+          transitionType: "기소 (공소청→법원)",
+          transitionDate: "2026-11-15",
+          prevCaseNo: "2026형제41022",
+          prevCourtName: "서울동부지방검찰청(공소청)",
+          prevCourtDepartment: "형사2부, 주임검사 한검사",
+          prevResultNote: "특경법(사기) 불구속 구공판",
+          nextCaseNo: "2026고단8821",
+          nextCourtName: "서울동부지방법원, 서울동부지방검찰청",
+          nextCourtDepartment: "형사6단독, 주임검사 한검사",
+          memo: "공소제기 후 법원 정식 공판단계 진입",
+          changedByName: "김정의",
+          createdAt: "2026-11-15T15:00:00+09:00",
+        },
+        {
+          id: "sh-m3-1",
+          transitionType: "송치 (경찰→공소청)",
+          transitionDate: "2026-10-08",
+          prevCaseNo: "2026-수사-04189",
+          prevCourtName: "서울송파경찰서",
+          prevCourtDepartment: "경제범죄수사팀, 김수사관",
+          prevResultNote: "기소의견 송치 완료",
+          nextCaseNo: "2026형제41022",
+          nextCourtName: "서울동부지방검찰청(공소청)",
+          nextCourtDepartment: "형사2부, 주임검사 한검사",
+          memo: "경찰 수사 종결 후 검찰 송치",
+          changedByName: "김정의",
+          createdAt: "2026-10-08T10:15:00+09:00",
+        },
       ],
       hearings: [
         {
@@ -2488,6 +2542,239 @@ window.setDashboardHearingFilter = function (filter) {
   patchDashboardResults();
 };
 
+window.setDashboardHearingView = function (view) {
+  state.dashboardHearingView = view === "calendar" ? "calendar" : "list";
+  patchDashboardResults();
+};
+
+window.setDashboardCalendarWide = function (wide) {
+  state.dashboardCalendarWide = Boolean(wide);
+  patchDashboardResults();
+};
+
+window.shiftDashboardCalendarMonth = function (delta) {
+  const d = new Date(Date.UTC(state.dashboardCalendarYear, state.dashboardCalendarMonth + delta, 1));
+  state.dashboardCalendarYear = d.getUTCFullYear();
+  state.dashboardCalendarMonth = d.getUTCMonth();
+  patchDashboardResults();
+};
+
+window.jumpDashboardCalendarToday = function () {
+  const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const parts = todayStr.split("-").map(Number);
+  state.dashboardCalendarYear = parts[0] || 2026;
+  state.dashboardCalendarMonth = (parts[1] ? parts[1] - 1 : 11);
+  state.dashboardCalendarSelectedDate = todayStr;
+  patchDashboardResults();
+};
+
+window.selectDashboardCalendarDate = function (dateKey) {
+  state.dashboardCalendarSelectedDate = dateKey;
+  patchDashboardResults();
+};
+
+function renderMonthlyHearingCalendarHtml(hearings, dq, compact = false) {
+  const year = state.dashboardCalendarYear || 2026;
+  const month0 = typeof state.dashboardCalendarMonth === "number" ? state.dashboardCalendarMonth : 11;
+  const todayKey = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  const selectedKey = state.dashboardCalendarSelectedDate || "2026-12-12";
+
+  const firstDow = new Date(Date.UTC(year, month0, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
+  const totalCells = firstDow + daysInMonth > 35 ? 42 : 35;
+
+  const grouped = {};
+  hearings.forEach((h) => {
+    const ms = Date.parse(h.scheduledAt);
+    if (!Number.isFinite(ms)) return;
+    const key = new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(h);
+  });
+  Object.keys(grouped).forEach((k) => {
+    grouped[k].sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
+  });
+
+  const prefix = `${year}-${String(month0 + 1).padStart(2, "0")}`;
+  const inMonth = hearings.filter((h) => {
+    const ms = Date.parse(h.scheduledAt);
+    if (!Number.isFinite(ms)) return false;
+    return new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).startsWith(prefix);
+  });
+  const monthUnacked = inMonth.filter((h) => h.changeState !== "confirmed").length;
+
+  const cells = [];
+  for (let i = 0; i < totalCells; i++) {
+    const d = new Date(Date.UTC(year, month0, i - firstDow + 1));
+    const dateKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    cells.push({
+      dateKey,
+      dayNumber: d.getUTCDate(),
+      inMonth: d.getUTCMonth() === month0 && d.getUTCFullYear() === year,
+      isToday: dateKey === todayKey,
+      dow: d.getUTCDay(),
+    });
+  }
+
+  const selectedItems = grouped[selectedKey] || [];
+  const selectedDt = new Date(`${selectedKey}T12:00:00+09:00`);
+  const selWd = Number.isFinite(selectedDt.getTime())
+    ? selectedDt.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" })
+    : "";
+  const selParts = selectedKey.split("-");
+  const selLabel =
+    selParts.length === 3
+      ? `${Number(selParts[1])}월 ${Number(selParts[2])}일${selWd ? ` (${selWd})` : ""}`
+      : selectedKey;
+
+  const maxPerCell = compact ? 2 : 3;
+
+  return `
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900">
+            <button type="button" onclick="shiftDashboardCalendarMonth(-1)" aria-label="이전 달" class="rounded-l-lg px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white">◀</button>
+            <span class="min-w-[100px] px-2 text-center text-xs font-bold tabular-nums text-white">${year}년 ${month0 + 1}월</span>
+            <button type="button" onclick="shiftDashboardCalendarMonth(1)" aria-label="다음 달" class="rounded-r-lg px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white">▶</button>
+          </div>
+          <button type="button" onclick="jumpDashboardCalendarToday()" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800">오늘</button>
+          <span class="text-xs tabular-nums text-slate-400">
+            이번 달 기일 <strong class="text-white">${inMonth.length}건</strong>
+            ${monthUnacked > 0 ? `<span class="ml-1 font-semibold text-amber-300">(확인 필요 ${monthUnacked}건)</span>` : ""}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400">
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-xs bg-amber-500"></span>신규·변경</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-xs bg-rose-500"></span>D-Day/D-1</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-xs bg-emerald-500"></span>확인완료</span>
+        </div>
+      </div>
+
+      <div class="lv-cal-grid overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+        <div class="grid grid-cols-7 border-b border-slate-800 bg-slate-900/90 text-center text-[11px] font-semibold">
+          ${["일", "월", "화", "수", "목", "금", "토"]
+            .map(
+              (lbl, idx) =>
+                `<div class="py-1.5 ${
+                  idx === 0 ? "text-rose-400" : idx === 6 ? "text-sky-400" : "text-slate-300"
+                }">${lbl}</div>`
+            )
+            .join("")}
+        </div>
+        <div class="grid grid-cols-7">
+          ${cells
+            .map((cell) => {
+              const list = grouped[cell.dateKey] || [];
+              const shown = list.slice(0, maxPerCell);
+              const extra = list.length - shown.length;
+              const isSelected = cell.dateKey === selectedKey;
+              return `
+                <div
+                  role="button"
+                  tabindex="0"
+                  onclick="selectDashboardCalendarDate('${cell.dateKey}')"
+                  class="lv-cal-cell ${!cell.inMonth ? "is-outside" : ""} ${isSelected ? "is-selected ring-2 ring-inset ring-emerald-500" : ""} min-h-[84px] cursor-pointer border-b border-r border-slate-800/90 p-1.5 text-left transition hover:bg-slate-900/70"
+                >
+                  <div class="mb-1 flex items-center justify-between gap-1">
+                    <span class="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ${
+                      cell.isToday
+                        ? "bg-rose-600 text-white"
+                        : cell.inMonth
+                        ? cell.dow === 0
+                          ? "text-rose-400"
+                          : cell.dow === 6
+                          ? "text-sky-400"
+                          : "text-slate-200"
+                        : "text-slate-600"
+                    }">${cell.dayNumber}</span>
+                    ${list.length > 0 ? `<span class="text-[10px] tabular-nums text-slate-400">${list.length}건</span>` : ""}
+                  </div>
+                  <div class="space-y-1">
+                    ${shown
+                      .map((h) => {
+                        const hhmm = new Date(h.scheduledAt).toLocaleTimeString("ko-KR", {
+                          timeZone: "Asia/Seoul",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: false,
+                        });
+                        const isUnacked = h.changeState !== "confirmed";
+                        const hb = formatHearingBadge(h.scheduledAt);
+                        const pillCls = isUnacked
+                          ? "border-amber-500/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/35"
+                          : hb?.urgent
+                          ? "border-rose-500/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/35"
+                          : "border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/30";
+                        return `
+                          <button
+                            type="button"
+                            onclick="event.stopPropagation(); selectDashboardCalendarDate('${cell.dateKey}'); openDetailModal('matter', '${h.matterId}')"
+                            title="${escapeHtml(`${hhmm} ${h.caseNo} ${h.hearingType}`)}"
+                            class="flex w-full items-center gap-1 truncate rounded border px-1.5 py-0.5 text-left text-[10px] font-medium leading-tight transition ${pillCls}"
+                          >
+                            <span class="shrink-0 font-mono font-bold tabular-nums">${hhmm}</span>
+                            <span class="truncate">${highlightMatchHtml(h.caseNo, dq)} ${escapeHtml(h.hearingType)}</span>
+                          </button>
+                        `;
+                      })
+                      .join("")}
+                    ${extra > 0 ? `<div class="px-1 text-[10px] font-semibold text-emerald-400">+${extra}건 더보기</div>` : ""}
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <h3 class="text-xs font-bold text-white">${escapeHtml(selLabel)} 일정 (${selectedItems.length}건)</h3>
+          ${selectedItems.some((h) => h.changeState !== "confirmed") ? `<span class="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">미확인 기일 포함</span>` : ""}
+        </div>
+        ${
+          selectedItems.length === 0
+            ? `<p class="rounded-lg border border-dashed border-slate-800 py-4 text-center text-xs text-slate-500">선택한 날짜(${escapeHtml(selectedKey)})에 등록된 기일이 없습니다.</p>`
+            : `<div class="space-y-1.5">
+                ${selectedItems
+                  .map((h) => {
+                    const hhmm = new Date(h.scheduledAt).toLocaleTimeString("ko-KR", {
+                      timeZone: "Asia/Seoul",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                    });
+                    const isUnacked = h.changeState !== "confirmed";
+                    return `
+                      <div onclick="openDetailModal('matter', '${h.matterId}')" role="button" tabindex="0" class="lv-interactive-item flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-left ${
+                        isUnacked ? "border-amber-500/45 border-l-4 border-l-amber-500 bg-amber-500/10" : "border-slate-800 bg-slate-900/70"
+                      }">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white">${hhmm}</span>
+                            ${isUnacked ? `<span class="rounded border border-amber-500/40 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">${h.changeState === "updated" ? "기일 변경" : "신규 지정"}</span>` : ""}
+                            ${renderCaseNoTriggerHtml(h.matterId, h.caseNo, highlightMatchHtml(h.caseNo, dq), "text-xs")}
+                            <span class="text-xs font-semibold text-white">${highlightMatchHtml(h.hearingType, dq)}</span>
+                            <span class="truncate text-xs text-slate-400">· ${highlightMatchHtml(h.matterTitle, dq)}</span>
+                          </div>
+                          <p class="mt-0.5 text-[11px] text-slate-400">${highlightMatchHtml(h.courtName, dq)} ${highlightMatchHtml(h.courtroom, dq)}</p>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1.5">
+                          ${renderCourtSyncItemChipHtml(h.matterId, h.lastSyncedAt || h.matterLastSyncedAt, h.hearingType)}
+                          ${isUnacked ? renderAckNewButtonHtml("hearing", h.matterId, h.id) : ""}
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>`
+        }
+      </div>
+    </div>
+  `;
+}
+
 function renderDashboardBodyHtml() {
   const dq = state.dashboardQuery.trim();
   const cs = state.courtSync;
@@ -2526,6 +2813,42 @@ function renderDashboardBodyHtml() {
     { key: "all", label: `전체 ${allHearings.length}` },
     { key: "unacked", label: `확인 필요 ${unackedHearings.length}` },
   ];
+
+  const hearingView = state.dashboardHearingView || "list";
+  const calWide = state.dashboardCalendarWide !== false;
+
+  if (hearingView === "calendar" && calWide) {
+    return `
+      <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xs sm:text-sm font-semibold text-white">월간 기일 달력 (1개월 보기)</h2>
+            <div class="flex items-center gap-1">
+              ${hearingTabs
+                .map(
+                  (t) => `<button type="button" data-dash-hearing-tab="${t.key}" onclick="setDashboardHearingFilter('${t.key}')" class="rounded-lg px-2 py-0.5 text-[11px] font-medium tabular-nums transition ${
+                    hf === t.key
+                      ? t.key === "unacked"
+                        ? "bg-amber-600 text-white"
+                        : "bg-emerald-600 text-white"
+                      : "border border-slate-700/80 bg-slate-950 text-slate-300 hover:bg-slate-800 hover:text-white"
+                  }">${escapeHtml(t.label)}</button>`
+                )
+                .join("")}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="setDashboardCalendarWide(false)" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800">좌우 분할 보기</button>
+            <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+              <button type="button" onclick="setDashboardHearingView('list')" class="rounded-md px-2 py-0.5 font-medium text-slate-400 hover:text-white">목록</button>
+              <button type="button" onclick="setDashboardHearingView('calendar')" class="rounded-md bg-emerald-600 px-2 py-0.5 font-semibold text-white">월간 달력</button>
+            </div>
+          </div>
+        </div>
+        ${renderMonthlyHearingCalendarHtml(rightHearings, dq, false)}
+      </section>
+    `;
+  }
 
   return `
       ${
@@ -2686,12 +3009,25 @@ function renderDashboardBodyHtml() {
                   .join("")}
               </div>
             </div>
-            <button type="button" onclick="switchTab('matters')" class="text-xs font-medium text-emerald-400 hover:underline">사건 관리 →</button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${
+                hearingView === "calendar"
+                  ? `<button type="button" onclick="setDashboardCalendarWide(true)" class="rounded-lg border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800">전체 폭</button>`
+                  : ""
+              }
+              <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                <button type="button" onclick="setDashboardHearingView('list')" class="rounded-md px-2 py-0.5 font-medium ${hearingView === "list" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">목록</button>
+                <button type="button" onclick="setDashboardHearingView('calendar')" class="rounded-md px-2 py-0.5 font-medium ${hearingView === "calendar" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">월간 달력</button>
+              </div>
+              <button type="button" onclick="switchTab('matters')" class="text-xs font-medium text-emerald-400 hover:underline">사건 관리 →</button>
+            </div>
           </div>
 
           <div data-scroll-key="dash-hearings" class="custom-scroll flex-1 min-h-0 space-y-2 overflow-y-auto p-3">
             ${
-              rightHearings.length === 0
+              hearingView === "calendar"
+                ? renderMonthlyHearingCalendarHtml(rightHearings, dq, true)
+                : rightHearings.length === 0
                 ? `<p class="rounded-lg border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">${hf === "unacked" ? "확인이 필요한 신규·변경 기일이 없습니다." : "검색 조건에 맞는 다가오는 기일이 없습니다."}</p>`
                 : rightHearings
                     .map((h) => {
@@ -3702,7 +4038,63 @@ function renderMatterDetail() {
       </section>
 
       ${renderMatterCourtWidgetsHtml(m)}
+
+      ${renderMatterStageHistoryHtml(m)}
     </div>
+  `;
+}
+
+function renderMatterStageHistoryHtml(m) {
+  const list = Array.isArray(m.stageHistories) ? m.stageHistories : [];
+  return `
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-xs">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold text-indigo-300">사건 변천</span>
+          <h3 class="text-xs font-semibold text-white">사건 변경 이력 (송치 · 심급 · 관할 변천 ${list.length}건)</h3>
+        </div>
+        <span class="text-[11px] text-slate-400">‘사건 단계·관할 변경’으로 수정한 이전 사건번호·관할이 누적 보존됩니다.</span>
+      </div>
+      ${
+        list.length === 0
+          ? `<p class="rounded-xl border border-dashed border-slate-800 px-3 py-4 text-center text-slate-500">아직 기록된 단계·관할 변경 이력이 없습니다. 수정 시 ‘사건 단계·관할 변경 (이력 보존)’을 선택하세요.</p>`
+          : `<div class="space-y-2">
+              ${list
+                .map(
+                  (h) => `
+                <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="rounded border border-indigo-500/40 bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">${escapeHtml(h.transitionType || "단계 변경")}</span>
+                      <span class="tabular-nums text-[11px] text-slate-400">${escapeHtml(h.transitionDate || String(h.createdAt || "").slice(0, 10))}</span>
+                      ${h.changedByName ? `<span class="text-[11px] text-slate-500">· 변경: ${escapeHtml(h.changedByName)}</span>` : ""}
+                    </div>
+                  </div>
+                  <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                    <div class="rounded-lg border border-slate-800/90 bg-slate-900/60 px-2.5 py-2">
+                      <p class="text-[10px] font-semibold text-slate-400">변경 전 (이전 단계)</p>
+                      <p class="mt-0.5 font-mono font-semibold text-slate-200">
+                        ${h.prevCaseNo ? renderCaseNoTriggerHtml(m.id, h.prevCaseNo, escapeHtml(h.prevCaseNo), "text-xs") : "사건번호 미지정"}
+                      </p>
+                      <p class="mt-0.5 text-[11px] text-slate-400">${escapeHtml([h.prevCourtName, h.prevCourtDepartment].filter(Boolean).join(" · ") || "-")}</p>
+                      ${h.prevResultNote ? `<p class="mt-0.5 text-[11px] text-amber-300/90">결과: ${escapeHtml(h.prevResultNote)}</p>` : ""}
+                    </div>
+                    <div class="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-2">
+                      <p class="text-[10px] font-semibold text-emerald-300">변경 후 (새 단계)</p>
+                      <p class="mt-0.5 font-mono font-semibold text-emerald-200">
+                        ${h.nextCaseNo ? renderCaseNoTriggerHtml(m.id, h.nextCaseNo, escapeHtml(h.nextCaseNo), "text-xs") : "사건번호 미지정"}
+                      </p>
+                      <p class="mt-0.5 text-[11px] text-slate-300">${escapeHtml([h.nextCourtName, h.nextCourtDepartment].filter(Boolean).join(" · ") || "-")}</p>
+                      ${h.memo ? `<p class="mt-0.5 text-[11px] text-slate-400">메모: ${escapeHtml(h.memo)}</p>` : ""}
+                    </div>
+                  </div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>`
+      }
+    </section>
   `;
 }
 
@@ -6312,6 +6704,16 @@ function captureLayerDraft(stackId) {
       resultNote: val(form, "resultNote"),
       spare1: val(form, "spare1"),
       spare2: val(form, "spare2"),
+      editMode: val(form, "editMode") || entry.draft?.editMode || "correction",
+      transitionType: form.querySelector('[data-field="transitionType"]')
+        ? val(form, "transitionType")
+        : entry.draft?.transitionType || "항소 (1심→2심)",
+      transitionDate: form.querySelector('[data-field="transitionDate"]')
+        ? val(form, "transitionDate")
+        : entry.draft?.transitionDate || "2026-12-11",
+      transitionNote: form.querySelector('[data-field="transitionNote"]')
+        ? val(form, "transitionNote")
+        : entry.draft?.transitionNote || "",
     };
   } else if (entry.kind === "client") {
     const form = layer.querySelector(`#modal-edit-client-form-${stackId}`);
@@ -6471,6 +6873,48 @@ function getLayerCardHtml(entry, idx, total) {
               <h3 class="text-xs font-semibold text-slate-200">사건 상세 정보 (바로 수정 가능)</h3>
               <span class="font-mono text-[11px] text-slate-400">관리번호: ${escapeHtml(m.managementNo || "-")} (자동 부여) · 등록: ${escapeHtml(m.registeredAt || "-")} (${escapeHtml(m.registeredByName || "-")})</span>
             </div>
+            ${(() => {
+              const eMode = d.editMode === "stage_transition" ? "stage_transition" : "correction";
+              const tType = d.transitionType || "송치 (경찰→공소청)";
+              const tDate = d.transitionDate || "2026-12-11";
+              const tNote = d.transitionNote || "";
+              const presets = [
+                "송치 (경찰→공소청)",
+                "기소 (공소청→법원)",
+                "항소 (1심→2심)",
+                "상고 (2심→대법원)",
+                "관할 이송",
+                "파기환송·재심",
+                "기타 단계 변경",
+              ];
+              return `
+                <div class="rounded-xl border ${eMode === "stage_transition" ? "border-indigo-500/50 bg-indigo-950/20" : "border-slate-800 bg-slate-900/50"} p-3 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-200">수정 구분 선택</span>
+                    <div class="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                      <button type="button" onclick="setModalMatterEditMode('${sid}', 'correction')" class="rounded-md px-2.5 py-1 font-medium ${eMode === "correction" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}">(1) 단순 기재 정정</button>
+                      <button type="button" onclick="setModalMatterEditMode('${sid}', 'stage_transition')" class="rounded-md px-2.5 py-1 font-medium ${eMode === "stage_transition" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"}">(2) 사건 단계·관할 변경 (이력 보존)</button>
+                    </div>
+                  </div>
+                  <input type="hidden" data-field="editMode" value="${eMode}" />
+                  ${
+                    eMode === "correction"
+                      ? `<p class="mt-1.5 text-[11px] text-slate-400">단순 오타·표기만 수정하며 하단 변경 이력에는 남기지 않습니다.</p>`
+                      : `<div class="mt-2.5 space-y-2 border-t border-indigo-500/25 pt-2.5">
+                          <p class="text-[11px] text-indigo-200">현재 사건(<strong class="font-mono">${escapeHtml(m.caseNo || "-")}</strong> · ${escapeHtml(m.courtName || "-")})이 아래 <strong>사건 변경 이력</strong>으로 안전하게 보관된 뒤 새 단계 정보로 갱신됩니다.</p>
+                          <div class="flex flex-wrap gap-1">
+                            ${presets.map((p) => `<button type="button" onclick="setModalTransitionPreset('${sid}', decodeURIComponent('${encArg(p)}'))" class="rounded-full border px-2 py-0.5 text-[11px] ${tType === p ? "border-indigo-400 bg-indigo-600 text-white" : "border-slate-700 bg-slate-950 text-slate-300 hover:border-indigo-500/60"}">${escapeHtml(p)}</button>`).join("")}
+                          </div>
+                          <div class="grid gap-2 sm:grid-cols-3">
+                            <div><label class="mb-1 block text-[11px] text-slate-400">변경 사유</label><input data-field="transitionType" value="${escapeHtml(tType)}" class="h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-white" /></div>
+                            <div><label class="mb-1 block text-[11px] text-slate-400">변경 일자</label><input data-field="transitionDate" type="date" value="${escapeHtml(tDate)}" class="h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-white" /></div>
+                            <div><label class="mb-1 block text-[11px] text-slate-400">변경/송치 메모</label><input data-field="transitionNote" value="${escapeHtml(tNote)}" placeholder="예: 1심 판결 후 항소 제기" class="h-8 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-white" /></div>
+                          </div>
+                        </div>`
+                  }
+                </div>
+              `;
+            })()}
             <div class="grid gap-3 sm:grid-cols-3 text-xs">
               <div><label class="mb-1 block text-slate-400">사건번호</label><input data-field="caseNo" value="${escapeHtml(d.caseNo ?? m.caseNo)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 font-mono text-white" /></div>
               <div><label class="mb-1 block text-slate-400">사건명 *</label><input data-field="title" required value="${escapeHtml(d.title ?? m.title)}" class="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-white" /></div>
@@ -6505,6 +6949,8 @@ function getLayerCardHtml(entry, idx, total) {
           </form>
 
           ${renderMatterCourtWidgetsHtml(m, entry.courtTab)}
+
+          ${renderMatterStageHistoryHtml(m)}
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-6 py-3.5">
@@ -6517,7 +6963,7 @@ function getLayerCardHtml(entry, idx, total) {
           </div>
           <div class="flex gap-2">
             <button type="button" onclick="closeDetailModal('${sid}')" class="h-9 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800">닫기</button>
-            <button type="submit" form="modal-edit-matter-form-${sid}" class="h-9 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500">변경 저장</button>
+            <button type="submit" form="modal-edit-matter-form-${sid}" class="h-9 rounded-lg ${entry.draft?.editMode === "stage_transition" ? "bg-indigo-600 hover:bg-indigo-500" : "bg-emerald-600 hover:bg-emerald-500"} px-3.5 text-xs font-semibold text-white">${entry.draft?.editMode === "stage_transition" ? "이전 이력 보존 후 변경 저장" : "변경 저장"}</button>
           </div>
         </div>
       `,
@@ -6984,6 +7430,37 @@ window.deleteModalHearing = function (matterId, hearingId) {
   if (state.activeTab === "matters") patchMattersWorkspace();
 };
 
+window.setModalMatterEditMode = function (stackId, mode) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  const form = document.getElementById(`modal-edit-matter-form-${stackId}`);
+  if (form) {
+    flushMultiTagInputs(form);
+    entry.draft = entry.draft || {};
+    form.querySelectorAll("[data-field]").forEach((el) => {
+      const k = el.getAttribute("data-field");
+      if (k) entry.draft[k] = el.value;
+    });
+  }
+  const nextMode = mode === "stage_transition" ? "stage_transition" : "correction";
+  entry.draft = entry.draft || {};
+  entry.draft.editMode = nextMode;
+  const modeInp = form?.querySelector('[data-field="editMode"]');
+  if (modeInp) modeInp.value = nextMode;
+  rerenderDetailModalLayer(stackId);
+};
+
+window.setModalTransitionPreset = function (stackId, label) {
+  const entry = getDetailModalEntry(stackId);
+  if (!entry) return;
+  entry.draft = entry.draft || {};
+  entry.draft.transitionType = label;
+  const form = document.getElementById(`modal-edit-matter-form-${stackId}`);
+  const inp = form?.querySelector('[data-field="transitionType"]');
+  if (inp) inp.value = label;
+  rerenderDetailModalLayer(stackId);
+};
+
 window.saveMatterModalEdit = function (e, matterId, stackId) {
   e.preventDefault();
   const m = state.matters.find((x) => x.id === matterId);
@@ -6991,6 +7468,14 @@ window.saveMatterModalEdit = function (e, matterId, stackId) {
   const form = e.target;
   flushMultiTagInputs(form);
   const f = (field) => form.querySelector(`[data-field="${field}"]`)?.value;
+
+  const editMode = f("editMode") === "stage_transition" ? "stage_transition" : "correction";
+  const prevSnapshot = {
+    caseNo: m.caseNo || "",
+    courtName: m.courtName || "",
+    courtDepartment: m.courtDepartment || "",
+    resultNote: m.resultNote || "",
+  };
 
   const rawCase = (f("caseNo") || "").trim();
   if (rawCase) {
@@ -7017,13 +7502,37 @@ window.saveMatterModalEdit = function (e, matterId, stackId) {
   m.spare1 = (f("spare1") || "").trim();
   m.spare2 = (f("spare2") || "").trim();
 
+  if (editMode === "stage_transition") {
+    m.stageHistories = m.stageHistories || [];
+    const curUser = getActivePersona();
+    m.stageHistories.unshift({
+      id: `sh_${Date.now()}`,
+      transitionType: (f("transitionType") || "").trim() || "사건 단계·관할 변경",
+      transitionDate: f("transitionDate") || "2026-12-11",
+      prevCaseNo: prevSnapshot.caseNo,
+      prevCourtName: prevSnapshot.courtName,
+      prevCourtDepartment: prevSnapshot.courtDepartment,
+      prevResultNote: prevSnapshot.resultNote,
+      nextCaseNo: m.caseNo,
+      nextCourtName: m.courtName,
+      nextCourtDepartment: m.courtDepartment,
+      memo: (f("transitionNote") || "").trim(),
+      changedByName: curUser?.name || "윤진주 부장",
+      createdAt: new Date().toISOString(),
+    });
+  }
+
   const entry = getDetailModalEntry(stackId);
   if (entry) entry.draft = null;
   const card = form.closest("[data-detail-card]");
   if (card) delete card.dataset.modalKey;
 
-  appendAudit("MATTER_UPDATE", `${m.caseNo}`);
-  showToast(`✓ ${m.caseNo} 사건 정보가 수정되었습니다.`);
+  appendAudit(editMode === "stage_transition" ? "MATTER_STAGE_TRANSITION" : "MATTER_UPDATE", `${m.caseNo}`);
+  showToast(
+    editMode === "stage_transition"
+      ? `✓ 이전 이력을 보존하고 ${m.caseNo}로 단계 변경했습니다.`
+      : `✓ ${m.caseNo} 사건 정보가 정정되었습니다.`
+  );
   rerenderDetailLayersMatching("matter", matterId);
   if (state.activeTab === "matters") patchMattersWorkspace();
   else if (state.activeTab === "dashboard") patchDashboardResults();
@@ -10133,7 +10642,7 @@ window.addEventListener(
  * ============================================================================ */
 function getExportTableConfig(kind) {
   if (kind === "clients") {
-    const orderedCols = getOrderedCols("clients").map((c) => ({
+    const orderedCols = getOrderedColumns("clients").map((c) => ({
       key: c.key,
       label: c.label,
       getValue: (row) => {
@@ -10168,7 +10677,7 @@ function getExportTableConfig(kind) {
     };
   }
 
-  const orderedCols = getOrderedCols("matters").map((c) => ({
+  const orderedCols = getOrderedColumns("matters").map((c) => ({
     key: c.key,
     label: c.label,
     getValue: (m) => getMatterColFilterValue(m, c.key),
