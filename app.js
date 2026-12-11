@@ -1026,8 +1026,8 @@ const DEFAULT_COL_WIDTHS = {
     client: 155,
     opponent: 150,
     court: 360, // 기관·담당부/담당자 기본 폭 20% 확장
-    hearing: 215,
-    courtSync: 135,
+    hearing: 237,
+    courtSync: 149,
     category: 145,
     lawyers: 140,
     managementNo: 125,
