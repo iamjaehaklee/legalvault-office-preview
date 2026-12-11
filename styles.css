@@ -1,0 +1,49 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css");
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Noto Sans KR", sans-serif;
+  background-color: #020617;
+  color: #f1f5f9;
+}
+
+/* Forensic watermark overlay for Zero-Download Secure Viewer mockup */
+.watermark-layer {
+  background-image: repeating-linear-gradient(
+    -28deg,
+    transparent,
+    transparent 96px,
+    rgba(16, 185, 129, 0.04) 96px,
+    rgba(16, 185, 129, 0.04) 98px
+  );
+  user-select: none;
+  pointer-events: none;
+}
+
+.watermark-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+  transform: rotate(-22deg) scale(1.15);
+  opacity: 0.24;
+  user-select: none;
+  pointer-events: none;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+  border-radius: 999px;
+}
