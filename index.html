@@ -9,7 +9,7 @@
       defer
       src="https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js"
     ></script>
-    <link rel="stylesheet" href="./styles.css?v=20261211-4" />
+    <link rel="stylesheet" href="./styles.css?v=20261211-5" />
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
     <!-- Top Preview Notice Banner -->
@@ -123,7 +123,9 @@
             <button
               type="button"
               data-tab="vault"
-              class="nav-tab rounded-lg px-3 py-1.5 text-xs font-medium"
+              hidden
+              aria-hidden="true"
+              class="nav-tab hidden rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               문서고 · 확장 컨셉
             </button>
@@ -213,7 +215,9 @@
         <button
           type="button"
           data-tab="vault"
-          class="nav-tab shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
+          hidden
+          aria-hidden="true"
+          class="nav-tab hidden shrink-0 rounded-lg px-3 py-1 text-xs font-medium"
         >
           문서고 · 확장 컨셉
         </button>
@@ -404,7 +408,6 @@
             <option value="search">통합 검색 (Cmd+K)</option>
             <option value="clients">고객 관리 / PII 마스킹</option>
             <option value="security">보안 · 권한매핑 · Kill Switch</option>
-            <option value="vault">보안 문서고 · 확장 컨셉</option>
           </select>
         </div>
 
@@ -928,7 +931,6 @@
                 <option value="search">통합 검색 (Cmd+K)</option>
                 <option value="clients">고객 관리 / PII 마스킹</option>
                 <option value="security">보안 · 권한매핑 · Kill Switch</option>
-                <option value="vault">보안 문서고 · 확장 컨셉</option>
               </select>
             </div>
 
@@ -1038,6 +1040,6 @@
       </div>
     </aside>
 
-    <script src="./app.js?v=20261211-4"></script>
+    <script src="./app.js?v=20261211-5"></script>
   </body>
 </html>

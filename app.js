@@ -273,6 +273,8 @@ const state = {
   feedbackFilter: "all", // current | all
   openReplyThreadId: null,
   lightboxThreadId: null,
+  securityAuditFilter: "all",
+  killSwitchConfirmId: null,
   staffLawyerMap: {
     u3: ["u2"], // 박송무 과장 -> 이소속 변호사 담당 사건 접근 허용
   },
@@ -1988,49 +1990,418 @@ function renderClients() {
   `;
 }
 
+const SECURITY_ROLE_META = {
+  owner: {
+    label: "대표변호사",
+    scope: "사무소 전체 사건 · 고객 · 보안 설정",
+    badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  },
+  lawyer: {
+    label: "소속변호사",
+    scope: "본인 담당 사건만 열람 · 관리",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
+  staff: {
+    label: "송무직원",
+    scope: "배정된 담당 변호사의 사건만 열람",
+    badgeClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  },
+};
+
+const AUDIT_ACTION_META = {
+  STAFF_LAWYER_ASSIGN: {
+    label: "권한 허용",
+    category: "permission",
+    badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  },
+  STAFF_LAWYER_REVOKE: {
+    label: "권한 해제",
+    category: "permission",
+    badgeClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  },
+  USER_KILL_SWITCH_SUSPEND: {
+    label: "계정 즉시 차단",
+    category: "account",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+  },
+  USER_REACTIVATE: {
+    label: "계정 접속 복구",
+    category: "account",
+    badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  },
+  CLIENT_PII_REVEAL: {
+    label: "개인정보 열람",
+    category: "pii",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
+  CLIENT_PII_REVEAL_BULK: {
+    label: "개인정보 일괄 열람",
+    category: "pii",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
+  CLIENT_CREATE: {
+    label: "고객 등록",
+    category: "pii",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
+  CLIENT_UPDATE: {
+    label: "고객 정보 수정",
+    category: "pii",
+    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  },
+  CLIENT_DELETE: {
+    label: "고객 삭제",
+    category: "pii",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+  },
+  COURT_HEARING_SYNC: {
+    label: "법원 기일 동기화",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  COURT_HEARING_ACK: {
+    label: "기일 확인 완료",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  CONFLICT_CHECK_PASS: {
+    label: "이해충돌 점검 통과",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  MATTER_CREATE: {
+    label: "사건 등록",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  MATTER_UPDATE: {
+    label: "사건 수정",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  MATTER_DELETE: {
+    label: "사건 삭제",
+    category: "matter",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+  },
+  HEARING_CREATE: {
+    label: "기일 추가",
+    category: "matter",
+    badgeClass: "border-slate-700 bg-slate-800/90 text-slate-300",
+  },
+  HEARING_DELETE: {
+    label: "기일 삭제",
+    category: "matter",
+    badgeClass: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+  },
+};
+
+function getAuditActionMeta(action) {
+  return (
+    AUDIT_ACTION_META[action] || {
+      label: action,
+      category: "matter",
+      badgeClass: "border-slate-700 bg-slate-800 text-slate-300",
+    }
+  );
+}
+
+function getUserAccessibleMatters(user) {
+  if (!user || user.status !== "active") return [];
+  if (user.role === "owner") return state.matters;
+  if (user.role === "lawyer") {
+    return state.matters.filter((m) => m.leadLawyerId === user.id);
+  }
+  if (user.role === "staff") {
+    const allowed = state.staffLawyerMap[user.id] || [];
+    return state.matters.filter(
+      (m) => m.leadLawyerId === user.id || allowed.includes(m.leadLawyerId)
+    );
+  }
+  return [];
+}
+
 function renderSecurity() {
   const staffList = state.teamUsers.filter((u) => u.role === "staff");
   const lawyerList = state.teamUsers.filter((u) => u.role === "owner" || u.role === "lawyer");
+  const totalUsers = state.teamUsers.length;
+  const activeUsersCount = state.teamUsers.filter((u) => u.status === "active").length;
+  const suspendedUsersCount = totalUsers - activeUsersCount;
+  const mfaEnabledCount = state.teamUsers.filter((u) => Boolean(u.mfa)).length;
+  const totalMattersCount = state.matters.length;
+  const primaryStaff = staffList[0] || null;
+  const primaryStaffMappedCount = primaryStaff
+    ? (state.staffLawyerMap[primaryStaff.id] || []).length
+    : 0;
+  const primaryStaffMattersCount = primaryStaff
+    ? getUserAccessibleMatters(primaryStaff).length
+    : 0;
+
+  const auditFilterTabs = [
+    { key: "all", label: "전체" },
+    { key: "permission", label: "권한 변경" },
+    { key: "pii", label: "개인정보 열람" },
+    { key: "account", label: "계정 차단" },
+    { key: "matter", label: "사건·기일" },
+  ];
+
+  const filteredAuditLogs = state.auditLogs.filter((log) => {
+    if (state.securityAuditFilter === "all") return true;
+    return getAuditActionMeta(log.action).category === state.securityAuditFilter;
+  });
 
   return `
     <div class="space-y-6">
-      <div>
-        <h1 class="text-xl font-bold text-white">보안 · 직원-변호사 권한 매핑 · Kill Switch</h1>
-        <p class="text-xs text-slate-400">
-          직원이 자신이 담당하는 변호사들의 사건에만 업무상 접근할 수 있도록 PostgreSQL RLS를 강제합니다.
-        </p>
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 class="text-xl font-bold text-white">보안 · 권한 관리</h1>
+          <p class="mt-1 text-xs text-slate-400">
+            누가 어떤 사건을 볼 수 있는지 설정하고, 퇴사 시 즉시 접속을 차단하며 모든 열람 이력을 보관합니다.
+          </p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          DB 행 단위 접근 통제(RLS) 적용 중
+        </span>
       </div>
 
-      <!-- Staff <-> Lawyer Mapping Experience -->
-      <section class="rounded-2xl border border-emerald-500/30 bg-slate-900/70 p-5">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold text-white">직원 ↔ 담당 변호사 매핑 (업무상 사건 접근 제어)</h2>
-          <span class="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">토글 후 상단 접속 역할을 &lsquo;박송무 과장&rsquo;으로 바꿔 확인하세요</span>
+      <!-- 1. Security Summary KPI Cards -->
+      <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-2xl border ${
+          suspendedUsersCount > 0
+            ? "border-rose-500/40 bg-rose-950/20"
+            : "border-slate-800 bg-slate-900/70"
+        } p-4">
+          <p class="text-[11px] font-medium text-slate-400">활성 구성원</p>
+          <p class="mt-1.5 text-lg font-bold ${
+            suspendedUsersCount > 0 ? "text-rose-300" : "text-white"
+          } tabular-nums">
+            활성 ${activeUsersCount} / 전체 ${totalUsers}명
+          </p>
+          <p class="mt-1 text-[11px] ${
+            suspendedUsersCount > 0 ? "text-rose-300" : "text-emerald-400"
+          }">
+            ${suspendedUsersCount > 0 ? `차단된 계정 ${suspendedUsersCount}명 있음` : "모든 구성원 정상 접속 가능"}
+          </p>
         </div>
-        <div class="space-y-3">
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <p class="text-[11px] font-medium text-slate-400">직원 권한 배정</p>
+          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+            변호사 ${primaryStaffMappedCount}/${lawyerList.length}명
+          </p>
+          <p class="mt-1 text-[11px] text-amber-300 tabular-nums">
+            ${primaryStaff ? `${escapeHtml(primaryStaff.name)} · 사건 ${primaryStaffMattersCount}/${totalMattersCount}건 열람` : "배정 대기"}
+          </p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <p class="text-[11px] font-medium text-slate-400">2차 인증 보호</p>
+          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+            ${mfaEnabledCount === totalUsers ? "전원 보호 중" : `${mfaEnabledCount}/${totalUsers}명`}
+          </p>
+          <p class="mt-1 text-[11px] text-emerald-400">
+            TOTP · Passkey 인증 (${mfaEnabledCount}/${totalUsers}명)
+          </p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <p class="text-[11px] font-medium text-slate-400">개인정보 암호화 &amp; 감사 기록</p>
+          <p class="mt-1.5 text-lg font-bold text-white tabular-nums">
+            AES-256 보호
+          </p>
+          <p class="mt-1 text-[11px] text-sky-300 tabular-nums">
+            위변조 방지 기록 ${state.auditLogs.length}건 보관 중
+          </p>
+        </div>
+      </section>
+
+      <!-- 2. Role Default Access Guide -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            역할별 기본 접근 원칙
+          </h2>
+          <span class="text-[11px] text-slate-400">
+            권한이 없는 사건은 목록과 검색 결과에서 처음부터 보이지 않습니다.
+          </span>
+        </div>
+        <div class="grid gap-3 md:grid-cols-3">
+          <div class="rounded-xl border border-emerald-500/25 bg-slate-950/75 p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                대표변호사
+              </span>
+              <span class="text-[11px] text-emerald-400">전체 사건 열람</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed text-slate-300">
+              사무소의 모든 사건·기일·고객 정보와 직원 권한 매핑, 퇴사자 즉시 차단을 관리합니다.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-sky-500/25 bg-slate-950/75 p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+                소속변호사
+              </span>
+              <span class="text-[11px] text-sky-300">본인 사건만</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed text-slate-300">
+              본인이 담당 변호사로 배정된 사건만 조회하며, 다른 변호사의 사건은 자동으로 숨겨집니다.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-amber-500/25 bg-slate-950/75 p-3.5">
+            <div class="flex items-center justify-between">
+              <span class="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                송무 · 행정 직원
+              </span>
+              <span class="text-[11px] text-amber-300">허용 변호사 사건만</span>
+            </div>
+            <p class="mt-2 text-xs leading-relaxed text-slate-300">
+              아래에서 열람을 허용한 담당 변호사의 사건과 기일만 볼 수 있고, 미배정 사건은 차단됩니다.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Staff <-> Lawyer Mapping with Switch Cards & Live Preview -->
+      <section class="rounded-2xl border border-emerald-500/30 bg-slate-900/70 p-5">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">
+              직원 ↔ 담당 변호사 권한 매핑 (누구의 사건을 볼 수 있나요?)
+            </h2>
+            <p class="mt-0.5 text-xs text-slate-400">
+              변호사 스위치를 켜거나 끄면 해당 직원이 열람 가능한 사건 목록이 즉시 바뀝니다.
+            </p>
+          </div>
+        </div>
+
+        <div class="space-y-4">
           ${staffList
             .map((staff) => {
               const mapped = state.staffLawyerMap[staff.id] || [];
+              const accessibleMatters = getUserAccessibleMatters(staff);
+              const blockedMattersCount = Math.max(0, totalMattersCount - accessibleMatters.length);
+              const isViewingAsStaff = state.activePersonaId === staff.id;
+              const isSuspended = staff.status !== "active";
+
               return `
-                <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-4">
-                  <p class="text-sm font-semibold text-white">${escapeHtml(staff.name)} <span class="text-xs font-normal text-slate-400">(${escapeHtml(staff.email)})</span></p>
-                  <p class="mt-0.5 text-[11px] text-slate-400">선택된 변호사의 담당 사건·기일·통합검색만 접근 허용됩니다.</p>
-                  <div class="mt-3 flex flex-wrap gap-2">
+                <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-semibold text-white">${escapeHtml(staff.name)}</span>
+                      <span class="text-xs text-slate-400">(${escapeHtml(staff.email)})</span>
+                      <span class="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300 tabular-nums">
+                        변호사 ${mapped.length}/${lawyerList.length}명 배정 · 사건 ${accessibleMatters.length}/${totalMattersCount}건 열람 가능
+                      </span>
+                      ${
+                        isSuspended
+                          ? `<span class="rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">현재 계정 차단됨</span>`
+                          : ""
+                      }
+                    </div>
+
+                    ${
+                      isViewingAsStaff
+                        ? `<button type="button" onclick="previewPersonaMatters('u1')" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700">
+                            ↩ 대표변호사 시점으로 돌아가기
+                          </button>`
+                        : `<button type="button" onclick="previewPersonaMatters('${staff.id}')" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25">
+                            👁 ${escapeHtml(staff.name)} 시점으로 사건 보기 →
+                          </button>`
+                    }
+                  </div>
+
+                  <!-- Lawyer Switch Grid -->
+                  <div class="mt-3 grid gap-2.5 sm:grid-cols-3">
                     ${lawyerList
                       .map((lawyer) => {
                         const active = mapped.includes(lawyer.id);
+                        const lawyerMeta = SECURITY_ROLE_META[lawyer.role] || SECURITY_ROLE_META.lawyer;
+                        const lawyerMattersCount = state.matters.filter(
+                          (m) => m.leadLawyerId === lawyer.id
+                        ).length;
                         return `
-                          <button type="button" onclick="toggleStaffLawyerMap('${staff.id}', '${lawyer.id}')" class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                            active
-                              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                              : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
-                          }">
-                            <span class="h-2 w-2 rounded-full ${active ? "bg-emerald-400" : "bg-slate-600"}"></span>
-                            ${escapeHtml(lawyer.name)} (${active ? "허용" : "차단"})
+                          <button
+                            type="button"
+                            onclick="toggleStaffLawyerMap('${staff.id}', '${lawyer.id}')"
+                            aria-pressed="${active ? "true" : "false"}"
+                            class="flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                              active
+                                ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
+                                : "border-slate-800 bg-slate-900/70 hover:border-slate-700"
+                            }"
+                          >
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-1.5">
+                                <span class="truncate text-xs font-semibold ${
+                                  active ? "text-white" : "text-slate-300"
+                                }">${escapeHtml(lawyer.name)}</span>
+                              </div>
+                              <div class="mt-1 flex items-center gap-1.5 text-[11px]">
+                                <span class="rounded border px-1.5 py-0.5 text-[10px] ${lawyerMeta.badgeClass}">${lawyerMeta.label}</span>
+                                <span class="text-slate-400 tabular-nums">담당 ${lawyerMattersCount}건</span>
+                              </div>
+                            </div>
+
+                            <div class="flex shrink-0 flex-col items-end gap-1">
+                              <span class="relative inline-flex h-5 w-9 items-center rounded-full transition ${
+                                active ? "bg-emerald-500" : "bg-slate-700"
+                              }">
+                                <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                                  active ? "translate-x-4" : "translate-x-1"
+                                }"></span>
+                              </span>
+                              <span class="text-[10px] font-semibold ${
+                                active ? "text-emerald-300" : "text-slate-400"
+                              }">${active ? "열람 허용" : "접근 차단"}</span>
+                            </div>
                           </button>
                         `;
                       })
                       .join("")}
+                  </div>
+
+                  <!-- Live Preview of Accessible Matters -->
+                  <div class="mt-3 rounded-xl border border-slate-800/80 bg-slate-900/55 p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span class="font-semibold text-slate-300">
+                        현재 설정으로 ${escapeHtml(staff.name)}에게 보이는 사건 (${accessibleMatters.length}건)
+                      </span>
+                      <span class="text-slate-400 tabular-nums">
+                        ${
+                          isSuspended
+                            ? "계정 정지 상태여서 모든 사건 열람이 차단되어 있습니다."
+                            : `미배정 차단 사건 ${blockedMattersCount}건은 목록·검색에서 완전히 숨겨집니다.`
+                        }
+                      </span>
+                    </div>
+                    ${
+                      accessibleMatters.length > 0
+                        ? `<div class="mt-2 flex flex-wrap gap-1.5">
+                            ${accessibleMatters
+                              .map(
+                                (m) => `
+                              <span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1 text-[11px] text-slate-200">
+                                <span class="font-mono text-emerald-300">${escapeHtml(m.caseNo)}</span>
+                                <span class="text-slate-400">·</span>
+                                <span class="max-w-[160px] truncate">${escapeHtml(m.title)}</span>
+                                <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">${escapeHtml(m.handlingLawyer)}</span>
+                              </span>
+                            `
+                              )
+                              .join("")}
+                          </div>`
+                        : `<p class="mt-2 text-[11px] text-rose-300">
+                            ${
+                              isSuspended
+                                ? "계정이 즉시 차단되어 열람 가능한 사건이 없습니다."
+                                : "허용된 담당 변호사가 없어 열람 가능한 사건이 없습니다. 위 변호사 스위치를 켜 주세요."
+                            }
+                          </p>`
+                    }
                   </div>
                 </div>
               `;
@@ -2039,49 +2410,142 @@ function renderSecurity() {
         </div>
       </section>
 
+      <!-- 4. Team Access Control & 2-step Kill Switch -->
       <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 class="mb-4 text-sm font-semibold text-white">구성원 접근 통제 &amp; 원격 Kill Switch 체험</h2>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">구성원 계정 보안 &amp; 퇴사자 즉시 차단</h2>
+            <p class="mt-0.5 text-xs text-slate-400">
+              퇴사·분실·보안 사고 시 ‘즉시 접속 차단’을 누르면 모든 기기 로그인이 즉시 끊기고 사건·고객 열람이 막힙니다.
+            </p>
+          </div>
+        </div>
+
         <div class="space-y-2.5">
           ${state.teamUsers
-            .map(
-              (u) => `
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/75 px-4 py-3">
-              <div>
-                <p class="text-sm font-medium text-white">${escapeHtml(u.name)} <span class="text-xs text-slate-400">(${escapeHtml(u.email)})</span></p>
-                <p class="text-xs text-slate-400">
-                  인증: ${escapeHtml(u.mfa)} · 상태:
-                  <span class="${u.status === "active" ? "text-emerald-400" : "text-rose-400 font-semibold"}">${u.status === "active" ? "활성" : "정지됨 (모든 세션 차단)"}</span>
-                </p>
-              </div>
-              ${
-                u.role !== "owner"
-                  ? `<button type="button" onclick="toggleUserKillSwitch('${u.id}')" class="rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                      u.status === "active"
-                        ? "border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
-                        : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-                    }">${u.status === "active" ? "⚡ 즉시 정지 (Kill Switch)" : "재활성화"}</button>`
-                  : `<span class="rounded bg-slate-800 px-2.5 py-1 text-[11px] text-slate-400">대표변호사 (본인)</span>`
-              }
-            </div>
-          `
-            )
+            .map((u) => {
+              const roleMeta = SECURITY_ROLE_META[u.role] || SECURITY_ROLE_META.staff;
+              const accessibleCount = getUserAccessibleMatters(u).length;
+              const scopeLabel =
+                u.status !== "active"
+                  ? "모든 접근 차단됨"
+                  : u.role === "owner"
+                  ? `전체 ${totalMattersCount}건`
+                  : u.role === "lawyer"
+                  ? `본인 담당 ${accessibleCount}건`
+                  : `배정 사건 ${accessibleCount}건`;
+              const isConfirming = state.killSwitchConfirmId === u.id && u.status === "active";
+
+              return `
+                <div class="rounded-xl border ${
+                  u.status === "active"
+                    ? "border-slate-800 bg-slate-950/75"
+                    : "border-rose-500/40 bg-rose-950/20"
+                } px-4 py-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-semibold text-white">${escapeHtml(u.name)}</span>
+                        <span class="text-xs text-slate-400">(${escapeHtml(u.email)})</span>
+                        <span class="rounded-md border px-2 py-0.5 text-[10px] font-semibold ${roleMeta.badgeClass}">
+                          ${roleMeta.label}
+                        </span>
+                        <span class="rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                          u.status === "active"
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                            : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                        }">
+                          ${u.status === "active" ? "정상 활성" : "즉시 차단됨 (모든 세션 종료)"}
+                        </span>
+                      </div>
+                      <p class="text-xs text-slate-400">
+                        열람 범위: <span class="font-medium text-slate-200">${scopeLabel}</span>
+                        <span class="mx-1.5 text-slate-600">·</span>
+                        2차 인증: <span class="text-emerald-300">${escapeHtml(u.mfa)}</span>
+                      </p>
+                    </div>
+
+                    ${
+                      u.role !== "owner"
+                        ? u.status === "active"
+                          ? `<button type="button" onclick="requestUserKillSwitch('${u.id}')" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20">⚡ 즉시 접속 차단</button>`
+                          : `<button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">접속 복구</button>`
+                        : `<span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] text-slate-300">대표변호사 (본인)</span>`
+                    }
+                  </div>
+
+                  ${
+                    isConfirming
+                      ? `<div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3.5 py-2.5">
+                          <p class="text-xs text-rose-200">
+                            <strong>${escapeHtml(u.name)}</strong> 계정을 즉시 차단할까요? 모든 기기 로그인이 즉시 끊기고 사건·고객 조회가 차단됩니다.
+                          </p>
+                          <div class="flex items-center gap-2">
+                            <button type="button" onclick="cancelUserKillSwitch()" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-300 hover:text-white">취소</button>
+                            <button type="button" onclick="confirmUserKillSwitch('${u.id}')" class="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-500">차단 실행</button>
+                          </div>
+                        </div>`
+                      : ""
+                  }
+                </div>
+              `;
+            })
             .join("")}
         </div>
       </section>
 
+      <!-- 5. Categorized Append-Only Audit Log -->
       <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 class="mb-3 text-sm font-semibold text-white">불변 감사로그 스트림</h2>
-        <div class="space-y-1.5 font-mono text-xs tabular-nums">
-          ${state.auditLogs
-            .map(
-              (l) => `
-            <div class="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-950/70 px-3 py-2">
-              <span><span class="text-emerald-400">${escapeHtml(l.action)}</span> · ${escapeHtml(l.target)}</span>
-              <span class="text-slate-500">${escapeHtml(l.actor)} · ${escapeHtml(l.time)}</span>
-            </div>
-          `
-            )
-            .join("")}
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">보안 감사 기록 (수정·삭제 불가)</h2>
+            <p class="mt-0.5 text-xs text-slate-400">
+              권한 변경, 개인정보 원문 열람, 계정 차단이 시간순으로 자동 기록됩니다.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${auditFilterTabs
+              .map(
+                (t) => `
+              <button
+                type="button"
+                onclick="setSecurityAuditFilter('${t.key}')"
+                class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                  state.securityAuditFilter === t.key
+                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                    : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
+                }"
+              >
+                ${t.label}
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="space-y-1.5 text-xs tabular-nums">
+          ${
+            filteredAuditLogs.length > 0
+              ? filteredAuditLogs
+                  .map((l) => {
+                    const meta = getAuditActionMeta(l.action);
+                    return `
+                      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950/70 px-3 py-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span title="${escapeHtml(l.action)}" class="rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}">
+                            ${escapeHtml(meta.label)}
+                          </span>
+                          <span class="text-slate-200">${escapeHtml(l.target)}</span>
+                          <span class="hidden font-mono text-[10px] text-slate-500 sm:inline">${escapeHtml(l.action)}</span>
+                        </div>
+                        <span class="text-slate-400">${escapeHtml(l.actor)} · ${escapeHtml(l.time)}</span>
+                      </div>
+                    `;
+                  })
+                  .join("")
+              : `<p class="rounded-lg bg-slate-950/60 px-3 py-6 text-center text-xs text-slate-500">선택한 분류의 보안 감사 기록이 없습니다.</p>`
+          }
         </div>
       </section>
     </div>
@@ -2177,7 +2641,7 @@ function renderApp() {
 // ==========================================
 window.switchTab = function (tab) {
   closeColFilterPopover();
-  state.activeTab = tab;
+  state.activeTab = tab === "vault" ? "dashboard" : tab;
   renderApp();
 };
 
@@ -3325,15 +3789,44 @@ window.toggleUserKillSwitch = function (userId) {
   const u = state.teamUsers.find((x) => x.id === userId);
   if (!u) return;
   u.status = u.status === "active" ? "suspended" : "active";
+  state.killSwitchConfirmId = null;
   appendAudit(
     u.status === "suspended" ? "USER_KILL_SWITCH_SUSPEND" : "USER_REACTIVATE",
     u.email
   );
   showToast(
     u.status === "suspended"
-      ? `⚡ ${u.name} 계정이 즉시 정지(Kill Switch)되었습니다.`
-      : `${u.name} 계정이 재활성화되었습니다.`
+      ? `⚡ ${u.name} 계정이 즉시 차단되었습니다.`
+      : `${u.name} 계정의 접속이 복구되었습니다.`
   );
+  renderApp();
+};
+
+window.requestUserKillSwitch = function (userId) {
+  state.killSwitchConfirmId = userId;
+  renderApp();
+};
+
+window.cancelUserKillSwitch = function () {
+  state.killSwitchConfirmId = null;
+  renderApp();
+};
+
+window.confirmUserKillSwitch = function (userId) {
+  window.toggleUserKillSwitch(userId);
+};
+
+window.setSecurityAuditFilter = function (category) {
+  state.securityAuditFilter = category || "all";
+  renderApp();
+};
+
+window.previewPersonaMatters = function (userId) {
+  const persona = state.teamUsers.find((u) => u.id === userId);
+  if (!persona) return;
+  state.activePersonaId = userId;
+  state.activeTab = "matters";
+  showToast(`${persona.name} 시점으로 사건 관리 화면을 표시합니다.`);
   renderApp();
 };
 
